@@ -21,6 +21,7 @@ var Z = window.Z || (window.Z = {});
     colorSize: 1,
     lineSize: 1,
     pattern: "bluete",
+    drum: "frame",
     instrument: "glas",
     mode: "free",
 
@@ -120,7 +121,19 @@ var Z = window.Z || (window.Z = {});
         });
         sub.appendChild(run);
       } else if (t === "drum") {
-        sub.appendChild(el("span", "hint", "Tupfe im Takt: oben Zimbel & Shaker, Mitte Handpan, unten tiefe Trommeln"));
+        // choose the kind of dot = the drum
+        Z.Drums.KINDS.forEach(function (k) {
+          var b = el("button", "dotKind" + (k.id === self.drum ? " active" : ""));
+          b.title = k.label;
+          b.innerHTML = '<svg viewBox="0 0 24 24">' + k.icon + "</svg><small>" + k.label + "</small>";
+          b.addEventListener("click", function () {
+            self.drum = k.id;
+            Z.Audio.init();
+            Z.Drums.play(k.id, { vel: k.vel, pan: 0, n: 2, h: Z.Audio.harmony });
+            self.buildSub();
+          });
+          sub.appendChild(b);
+        });
         sub.appendChild(el("div", "break"));
         this.inkSwatches(sub);
         this.sizeDots(sub, "lineSize", [4, 7, 11]);

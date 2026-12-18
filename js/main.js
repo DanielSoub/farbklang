@@ -211,7 +211,7 @@ var Z = window.Z || (window.Z = {});
       }
     },
 
-    // tap dots = drum hits. The height chooses the drum; in composition mode they are recorded in time.
+    // tap dots = drum hits. The chosen kind of dot is the drum; in composition mode they are recorded in time.
     drum: {
       down: function (s, x, y) { s.lx = x; s.ly = y; this.hit(x, y, 1); },
       move: function (s, x, y) {
@@ -220,7 +220,7 @@ var Z = window.Z || (window.Z = {});
         this.hit(x, y, 0.7);
       },
       hit: function (x, y, v) {
-        var z = Z.Drums.zoneAt(y), n = Z.Drums.toneAt(x);
+        var z = Z.Drums.get(Z.UI.drum), n = Z.Drums.toneAt(y);
         followHarmony(x, y);
         Z.Drums.dot(x, y, z);
         Z.Drums.play(z.id, { vel: v * z.vel, pan: pan(x), n: n, h: Z.Audio.harmony });
@@ -342,7 +342,6 @@ var Z = window.Z || (window.Z = {});
       }
       ctx.restore();
     }
-    if (Z.UI.tool === "drum") Z.Drums.drawGuide(ctx, L.W, L.H);
     if (active && active.tool === "straight") Tools.straight.preview(active, ctx);
     Z.FX.draw(ctx);
     // brush preview for the mouse
