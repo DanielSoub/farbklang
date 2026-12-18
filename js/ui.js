@@ -119,6 +119,7 @@ var Z = window.Z || (window.Z = {});
       if (t === "color" || t === "fill") {
         this.paintSwatches(sub);
         if (t === "color") this.sizeDots(sub, "colorSize", [10, 15, 21]);
+        this.opacitySlider(sub);
         sub.appendChild(el("div", "break"));
         if (t === "fill") sub.appendChild(el("span", "hint", "Tippe in eine Fläche, die von Linien umschlossen ist"));
         if (t === "color") {
@@ -196,6 +197,21 @@ var Z = window.Z || (window.Z = {});
       b.title = "Spiegel / Mandala umschalten";
       b.addEventListener("click", function () { self.cycleSym(); });
       sub.appendChild(b);
+    },
+
+    // "Deckkraft": how strongly the paint covers (a bit of transparency always stays)
+    opacitySlider: function (sub) {
+      var wrap = el("label", "opac");
+      wrap.title = "Deckkraft der Farbe";
+      var txt = el("span", null, "");
+      var r = document.createElement("input");
+      r.type = "range"; r.min = 0; r.max = 100; r.value = Math.round(Z.ColorBrush.level * 100);
+      function show() { txt.textContent = "Deckkraft " + Math.max(1, Math.round(Z.ColorBrush.opacity() * 100)) + " %"; }
+      r.addEventListener("input", function () { Z.ColorBrush.setLevel(r.value / 100); show(); });
+      show();
+      wrap.appendChild(txt); wrap.appendChild(r);
+      sub.appendChild(el("span", "sep"));
+      sub.appendChild(wrap);
     },
 
     swatch: function (bg, active, title, onClick) {

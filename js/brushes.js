@@ -57,9 +57,17 @@ var Z = window.Z || (window.Z = {});
     c.restore();
   }
 
+  // opacity ("Deckkraft"): k scales every dab. One stroke then covers about 1 % … 70 %,
+  // so a little transparency always stays.
+  var K_MIN = 0.006, K_MAX = 0.64;
   Z.ColorBrush = {
     sizes: [0.08, 0.14, 0.22],
     wet: false,
+    level: 1,       // slider position 0..1 (1 = as strong as it gets = the old look)
+    k: K_MAX,
+    setLevel: function (v) { this.level = Math.max(0, Math.min(1, v)); this.k = K_MIN * Math.pow(K_MAX / K_MIN, this.level); },
+    // how opaque one stroke is (0..1)
+    opacity: function () { return 1 - Math.pow(1 - 0.12 * this.k, 15); },
     radius: function (sizeIdx) {
       return Math.min(Z.Layers.W, Z.Layers.H) * this.sizes[sizeIdx] + 30;
     },
@@ -72,10 +80,10 @@ var Z = window.Z || (window.Z = {});
       if (this.wet && px !== undefined) {
         var a = Z.Sym.points(px, py), b = Z.Sym.points(x, y);
         for (var k = 0; k < a.length; k++) smear(a[k].x, a[k].y, b[k].x, b[k].y, R * 0.9, 0.5);
-        stamp(x + jx, y + jy, R * (0.85 + Math.random() * 0.3), c, idx === 0 ? 0.08 : 0.06);
+        stamp(x + jx, y + jy, R * (0.85 + Math.random() * 0.3), c, (idx === 0 ? 0.08 : 0.06) * this.k);
       } else {
-        stamp(x + jx, y + jy, R * (0.85 + Math.random() * 0.3), c, idx === 0 ? 0.15 : 0.12);
-        bleeds.push({ x: x + jx * 2, y: y + jy * 2, R: R * (1.3 + Math.random() * 0.4), c: c, t: 0.25 + Math.random() * 0.8 });
+        stamp(x + jx, y + jy, R * (0.85 + Math.random() * 0.3), c, (idx === 0 ? 0.15 : 0.12) * this.k);
+        bleeds.push({ x: x + jx * 2, y: y + jy * 2, R: R * (1.3 + Math.random() * 0.4), c: c, t: 0.25 + Math.random() * 0.8, a: 0.035 * this.k });
       }
       var pts = Z.Sym.points(x, y);
       for (var i = 0; i < pts.length; i++) Z.Field.add(pts[i].x, pts[i].y, R, idx);
@@ -103,7 +111,7 @@ var Z = window.Z || (window.Z = {});
         var b = bleeds[i];
         b.t -= dt;
         if (b.t <= 0) {
-          stamp(b.x, b.y, b.R, b.c, 0.035);
+          stamp(b.x, b.y, b.R, b.c, b.a);
           bleeds.splice(i, 1);
         }
       }

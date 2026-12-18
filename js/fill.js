@@ -93,10 +93,11 @@ var Z = window.Z || (window.Z = {});
       pc.setTransform(D, 0, 0, D, 0, 0);
       var c = Z.PALETTE[idx].hsl;
       var reach = Math.max(maxX - minX, maxY - minY, 40);
+      var op = Z.ColorBrush.opacity() / 0.85; // the opacity slider (at most 70 % covering)
       var g = pc.createRadialGradient(x, y, 0, x, y, reach);
-      g.addColorStop(0, hsla(c.h, c.s, Math.min(97, c.l + 9), 0.55));
-      g.addColorStop(0.7, hsla(c.h, Math.min(100, c.s + 6), c.l, 0.75));
-      g.addColorStop(1, hsla(c.h, Math.min(100, c.s + 10), Math.max(5, c.l - 6), 0.85));
+      g.addColorStop(0, hsla(c.h, c.s, Math.min(97, c.l + 9), 0.55 * op));
+      g.addColorStop(0.7, hsla(c.h, Math.min(100, c.s + 6), c.l, 0.75 * op));
+      g.addColorStop(1, hsla(c.h, Math.min(100, c.s + 10), Math.max(5, c.l - 6), 0.85 * op));
       pc.fillStyle = g;
       pc.fillRect(minX - 4, minY - 4, maxX - minX + 8, maxY - minY + 8);
       for (var b = 0; b < 14; b++) {
@@ -104,7 +105,7 @@ var Z = window.Z || (window.Z = {});
         var br = 10 + Math.random() * reach * 0.3;
         var bg = pc.createRadialGradient(bx, by, 0, bx, by, br);
         var dl = (Math.random() - 0.5) * 12;
-        bg.addColorStop(0, hsla(c.h + (Math.random() - 0.5) * 12, c.s, Math.max(5, Math.min(97, c.l + dl)), 0.25));
+        bg.addColorStop(0, hsla(c.h + (Math.random() - 0.5) * 12, c.s, Math.max(5, Math.min(97, c.l + dl)), 0.25 * op));
         bg.addColorStop(1, hsla(c.h, c.s, c.l, 0));
         pc.fillStyle = bg;
         pc.fillRect(bx - br, by - br, br * 2, br * 2);

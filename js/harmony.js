@@ -122,6 +122,13 @@ var Z = window.Z || (window.Z = {});
       return best;
     },
     count: function () { return blobs.length; },
+    // up to n spots where colour idx was painted (spread over the whole area)
+    sample: function (idx, n) {
+      var mine = blobs.filter(function (b) { return b.i === idx; }), out = [];
+      var stepN = Math.max(1, Math.floor(mine.length / n));
+      for (var i = 0; i < mine.length && out.length < n; i += stepN) out.push(mine[i]);
+      return out;
+    },
     truncate: function (n) { blobs.length = Math.min(blobs.length, n); },
     clear: function () { blobs = []; }
   };

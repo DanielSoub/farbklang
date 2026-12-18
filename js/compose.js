@@ -215,6 +215,42 @@ var Z = window.Z || (window.Z = {});
     return m;
   }
 
+  // ---------- groove ----------
+  // Melodies get a rhythm feel depending on how they were drawn. Straight lines stay even.
+  //  swing   – the "and" between beats comes a little late (soft shuffle)
+  //  dotted  – long-short pairs (dotted eighth + sixteenth)
+  //  sync    – some notes come a sixteenth early (syncopation), they push forward
+  //  accent  – only stresses, the rhythm itself stays
+  // plus stresses on bar / beat / off-beat and a tiny human looseness.
+  var GROOVE = { perlen: "swing", boegen: "dotted", spirale: "accent", bluete: "swing", ringe: "accent",
+    halbmond: "dotted", blasen: "sync", blitz: "sync", geflecht: "accent", schnecken: "swing", schach: "accent" };
+  function grooveStyle(tr) {
+    if (GROOVE[tr.kind]) return GROOVE[tr.kind];
+    if (tr.rough > 0.42) return "sync";              // jagged line: pushing, syncopated
+    var lvs = {};
+    tr.events.forEach(function (e) { lvs[e.lv || 0] = 1; });
+    return Object.keys(lvs).length > 1 ? "dotted" : "swing"; // drawn with changing speed: long-short
+  }
+  function groove(tr) {
+    if (tr.grooved || tr.voice2 || tr.kind === "gerade") return;
+    tr.grooved = true;
+    var style = grooveStyle(tr), evs = tr.events, used = {};
+    evs.forEach(function (e) { used[e.s] = (used[e.s] || 0) + 1; });
+    function move(e, to) { used[e.s]--; e.s = to; used[to] = (used[to] || 0) + 1; }
+    evs.forEach(function (e, i) {
+      if (style === "dotted" && e.s % 4 === 2 && !used[e.s + 1]) { move(e, e.s + 1); e.d = Math.max(0.5, e.d - 1); }
+      else if (style === "sync" && e.s % 8 === 0 && e.s > 0 && i % 2 === 1 && !used[e.s - 1]) { move(e, e.s - 1); e.d += 1; e.push = true; }
+      else if (style === "swing" && e.s % 4 === 2) e.sw = 0.3;
+    });
+    evs.forEach(function (e) {
+      var acc = e.s % 16 === 0 ? 1.15 : e.s % 8 === 0 ? 1.0 : e.s % 4 === 0 ? 0.9 : e.s % 2 === 0 ? 0.74 : 0.64;
+      if (e.push) acc = 1.05;
+      e.v = Math.min(0.9, e.v * acc);
+      e.sw = (e.sw || 0) + (Math.random() - 0.5) * 0.05; // tiny human looseness
+    });
+    evs.sort(function (a, b) { return a.s - b.s; });
+  }
+
   function avgY(evs) { var s = 0; evs.forEach(function (e) { s += e.y; }); return evs.length ? s / evs.length : 0; }
   function copyEv(e) { var c = {}; for (var k in e) c[k] = e[k]; return c; }
 
@@ -469,6 +505,7 @@ var Z = window.Z || (window.Z = {});
     },
 
     put: function (tr, start, lay) {
+      groove(tr);
       tr.len = trackLen(tr);
       tr.start = start % this.total();
       tr.layer = lay;
@@ -651,6 +688,14 @@ var Z = window.Z || (window.Z = {});
       if (local === 0 && sections.length) {
         setTimeout(function () { if (C.on) Z.Audio.setHarmony(h); }, Math.max(0, when * 1000 - 300));
       }
+      // every bar, the colour areas of these bars breathe softly
+      if (local % 16 === 0 && sections.length) {
+        setTimeout(function () {
+          if (!C.on) return;
+          var col = Z.PALETTE[h].hex;
+          Z.Field.sample(h, 24).forEach(function (b) { Z.FX.area(b.x, b.y, b.r * 0.9, col); });
+        }, Math.max(0, when * 1000));
+      }
       // melodies: this section's own – or, where nothing is drawn yet, what was drawn so far, looped
       var src = sourceFor(sec);
       if (src) {
@@ -670,8 +715,9 @@ var Z = window.Z || (window.Z = {});
             var m = guide(tr, e, rel, h, used);
             if (m === null) continue;
             used.push(m);
-            Z.Audio.play(tr.inst, m, { when: when, dur: e.d * sd, vel: e.v * loud, pan: panOf(e.x), rough: tr.rough });
-            this.flash(e.x, e.y, when, tr.color, 0.7);
+            var w2 = when + Math.max(0, (e.sw || 0) * sd);
+            Z.Audio.play(tr.inst, m, { when: w2, dur: e.d * sd, vel: e.v * loud, pan: panOf(e.x), rough: tr.rough });
+            this.flash(e.x, e.y, w2, tr.color, 0.7, tr);
           }
         }
       }
@@ -694,8 +740,16 @@ var Z = window.Z || (window.Z = {});
     },
 
     // light up the spot that is sounding
-    flash: function (x, y, when, color, s) {
-      setTimeout(function () { Z.FX.ripple(x, y, s, color); }, Math.max(0, when * 1000));
+    // light up the spot that is sounding; with tr, a soft trail follows the melody along the drawing
+    flash: function (x, y, when, color, s, tr) {
+      setTimeout(function () {
+        Z.FX.ripple(x, y, s, color);
+        if (!tr) return;
+        var col = color || Z.FX.color, now = performance.now();
+        Z.FX.glow(x, y, col, 1);
+        if (tr._fx && now - tr._fxT < 1600 && Math.hypot(x - tr._fx.x, y - tr._fx.y) < 320) Z.FX.trail(tr._fx.x, tr._fx.y, x, y, col);
+        tr._fx = { x: x, y: y }; tr._fxT = now;
+      }, Math.max(0, when * 1000));
     },
 
     // where the playhead is right now (0..1)
