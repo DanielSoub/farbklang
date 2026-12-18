@@ -68,8 +68,7 @@ var Z = window.Z || (window.Z = {});
         s.path = Z.Sym.points(x, y); // where the brush went (incl. mirror copies), to find melodies under it
         s.pathD = 0;
         Z.Audio.setActivity(0.85);
-        Z.ColorBrush.dab(x, y, s.R, s.idx);
-        Z.Audio.play(inst(), Z.Music.noteForY(y, Z.Layers.H, s.idx, 72, 92), { pan: pan(x), vel: 0.42, dur: 0.5 });
+        Z.ColorBrush.dab(x, y, s.R, s.idx); // painting is silent: the colour only sets the key
         rippleAll(x, y, 1.4);
         s.nextChime = performance.now() + 500;
       },
@@ -87,7 +86,6 @@ var Z = window.Z || (window.Z = {});
         var now = performance.now();
         if (now > s.nextChime) {
           s.nextChime = now + 380 + Math.random() * 600;
-          Z.Audio.play(inst(), Z.Music.noteForY(y, Z.Layers.H, s.idx, 72, 92), { pan: pan(x), vel: 0.25 + Math.random() * 0.25, dur: 0.5 });
           rippleAll(x, y, 1.2);
         }
       },
@@ -461,11 +459,21 @@ var Z = window.Z || (window.Z = {});
     var list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     if (!list.length) list = [e];
     for (var i = 0; i < list.length; i++) Tools[active.tool].move(active, list[i].clientX, list[i].clientY);
+    // composing: light up the bar in the timeline that this stroke goes into
+    if (composing() && /line|straight|circle|pattern/.test(active.tool)) {
+      var now = performance.now();
+      if (!active.tgtT || now - active.tgtT > 120) {
+        active.tgtT = now;
+        var px = active.tool === "circle" ? active.cx : e.clientX, py = active.tool === "circle" ? active.cy : e.clientY;
+        Z.UI.showTarget(Z.Compose.targetFor(px, py));
+      }
+    }
   });
 
   function end(e) {
     if (!active || e.pointerId !== active.id) return;
     if (active.perform) { Z.Perform.up(); active = null; return; }
+    Z.UI.showTarget(null);
     Tools[active.tool].up(active);
     active = null;
     document.body.classList.remove("drawing");

@@ -131,7 +131,7 @@ var Z = window.Z || (window.Z = {});
         row2.appendChild(b);
       });
       row2.appendChild(el("span", "sep"));
-      [["mel", "Melodien"], ["auto", "Begleitung"], ["perc", "Rhythmus"], ["pad", "Klangteppich"]].forEach(function (p) {
+      [["mel", "Melodien"], ["auto", "Begleitung"], ["perc", "Rhythmus"]].forEach(function (p) {
         var b = el("button", "chip" + (st[p[0]] ? " active" : ""), p[1]);
         b.title = "an / aus";
         b.addEventListener("click", function () { st[p[0]] = !st[p[0]]; self.apply(); self.build(); });

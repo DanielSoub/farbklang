@@ -363,6 +363,15 @@ var Z = window.Z || (window.Z = {});
       tl.classList.toggle("has", secs.length > 0);
     },
 
+    // while drawing: show in the timeline which bar the stroke goes into
+    showTarget: function (t) {
+      var segs = $("tlSegs").children;
+      for (var i = 0; i < segs.length; i++) segs[i].classList.toggle("target", !!t && !t.isNew && i === t.i);
+      var g = $("tlSegs").querySelector(".ghost");
+      if (t && t.isNew && !g) { g = el("div", "seg ghost", "+"); $("tlSegs").appendChild(g); }
+      if ((!t || !t.isNew) && g) g.parentNode.removeChild(g);
+    },
+
     updatePlayhead: function (f) {
       $("playhead").style.left = (f * 100).toFixed(2) + "%";
     },

@@ -13,7 +13,7 @@
 var Z = window.Z || (window.Z = {});
 
 (function () {
-  var STEPS = 32, MAX_SECTIONS = 8, MAX_LEN = 64, COMPRESS = 2, MAX_REST = 8;
+  var STEPS = 16, MAX_SECTIONS = 8, MAX_LEN = 64, COMPRESS = 2, MAX_REST = 8; // one section = one bar
   var sections = [], tracks = [], perc = [], taps = [];
   var cursor = 0, layer = 0, nextId = 1, varyNext = 0;
   var chosen = [];  // paint colours in the order they were first chosen
@@ -93,14 +93,15 @@ var Z = window.Z || (window.Z = {});
   }
 
   // a part of a melody starts at its first full beat and fits into its 2 bars
+  // a part of a melody starts on its first full beat and never gets longer than the whole loop
   function rebase(evs) {
     evs = evs.map(function (e) { var c = {}; for (var k in e) c[k] = e[k]; return c; });
-    var min = Infinity, max = 0;
+    var min = Infinity, max = 0, limit = Math.min(MAX_LEN, C.total()) - 1;
     evs.forEach(function (e) { min = Math.min(min, e.s); });
     var off = Math.floor(min / 4) * 4;
     evs.forEach(function (e) { e.s -= off; max = Math.max(max, e.s + e.d); });
-    if (max > STEPS - 2) {
-      var f = (STEPS - 2) / max;
+    if (max > limit) {
+      var f = limit / max;
       evs.forEach(function (e) { e.s = Math.round(e.s * f); e.d = Math.max(0.45, e.d * f); });
     }
     return evs;
@@ -143,21 +144,16 @@ var Z = window.Z || (window.Z = {});
     return null;
   }
 
-  // the section (2 bars) for a colour: a free one of that colour, else a new one,
-  // else (piece full) the one of that colour with the fewest melodies -> busy
+  // every colour has exactly ONE bar. Drawing over a colour that has no bar yet gives it one.
   function sectionFor(c) {
-    var free = -1, best = -1, bestN = 1e9;
-    for (var i = 0; i < sections.length; i++) {
-      if (sections[i].h !== c) continue;
-      var n = tracksIn(i).length;
-      if (!n && free < 0) free = i;
-      if (n < bestN) { bestN = n; best = i; }
-    }
-    if (free >= 0) return { i: free, busy: false };
-    if (sections.length < MAX_SECTIONS) { sections.push({ h: c }); return { i: sections.length - 1, busy: false }; }
-    if (best >= 0) return { i: best, busy: true };
-    return null;
+    for (var i = 0; i < sections.length; i++) if (sections[i].h === c && !sections[i].auto) return i;
+    var r = C.addSection(c);
+    if (r === true) { for (var k = 0; k < sections.length; k++) if (sections[k].h === c && !sections[k].auto) return k; }
+    if (r && r.i !== undefined) return r.i;
+    return -1;
   }
+  // melodies that begin in bar i (second voices not counted)
+  function ownIn(i) { return tracks.filter(function (t) { return !t.voice2 && Math.floor(t.start / STEPS) === i; }).length; }
 
   // ---------- harmony guide ----------
   // The game gently shapes every melody while it plays, so even a wild picture sounds calm
@@ -279,8 +275,8 @@ var Z = window.Z || (window.Z = {});
   function seedMotif() {
     var idx = sections.length ? sections[0].h % SEEDS.length : 0;
     if (seedCache[idx]) return seedCache[idx];
-    var tr = { kind: "seed", len: STEPS, byStep: [], events: [] };
-    for (var i = 0; i < STEPS; i++) tr.byStep.push([]);
+    var tr = { kind: "seed", len: 32, byStep: [], events: [] };
+    for (var i = 0; i < 32; i++) tr.byStep.push([]);
     SEEDS[idx].forEach(function (p, k) {
       var e = { s: p[0], k: "chord", n: p[1], o: 1, d: p[2], v: k === 0 ? 0.55 : 0.45, end: k === SEEDS[idx].length - 1 };
       tr.events.push(e); tr.byStep[p[0]].push(e);
@@ -383,8 +379,12 @@ var Z = window.Z || (window.Z = {});
     // returns false (nothing new), true (2 bars added) or { i } (piece full: section i now has this colour)
     addSection: function (h) {
       if (chosen.indexOf(h) < 0) chosen.push(h);
-      var last = sections[sections.length - 1];
-      if (last && last.h === h) return false;
+      // every colour gets exactly one bar – painting the same colour again adds nothing
+      if (sections.some(function (sec) { return sec.h === h && !sec.auto; })) return false;
+      // a bar without a colour yet (template / drawn before any colour) takes the first new colour
+      for (var a0 = 0; a0 < sections.length; a0++) {
+        if (sections[a0].auto) { sections[a0] = { h: h }; this.changed(); return true; }
+      }
       if (sections.length >= MAX_SECTIONS) {
         // the piece is full: a NEW colour still gets its bars. It takes them from the colour with the
         // most bars; if several have the same number, from the one chosen first.
@@ -406,44 +406,49 @@ var Z = window.Z || (window.Z = {});
         this.changed();
         return { i: idx, from: pick };
       }
-      // a colour painted onto an empty piece replaces the automatic first section
-      if (sections.length === 1 && last.auto && !tracks.length) { sections[0] = { h: h }; this.changed(); return true; }
-      if (sections.length >= MAX_SECTIONS) return false;
       sections.push({ h: h });
       this.changed();
       return true;
     },
 
-    // painting over lines / patterns: the bars where those melodies play change to the new colour's key.
-    // path = brush points, r = brush radius. Returns { from, to } (bar numbers) or null if nothing was hit.
+    // painting over lines / patterns: those melodies move into the bar of this colour (so they play in
+    // its key). A colour without a bar gets one. path = brush points, r = brush radius.
+    // Returns { from, to } (bar numbers) or null if no melody was under the brush.
     recolorUnder: function (path, r, h) {
       if (!tracks.length || !path || !path.length) return null;
-      var r2 = r * r, total = this.total(), secs = {}, hit = false;
+      var r2 = r * r, hit = [];
       for (var i = 0; i < tracks.length; i++) {
-        var tr = tracks[i], under = false;
+        var tr = tracks[i];
+        if (tr.voice2) continue;
+        var under = false;
         for (var k = 0; k < tr.events.length && !under; k++) {
           var e = tr.events[k];
+          if (e.x === undefined) continue;
           for (var p = 0; p < path.length; p++) {
             var dx = path[p].x - e.x, dy = path[p].y - e.y;
             if (dx * dx + dy * dy <= r2) { under = true; break; }
           }
         }
-        if (!under) continue;
-        hit = true;
-        for (var s = 0; s < tr.len; s += 4) secs[Math.floor(((tr.start + s) % total) / STEPS)] = true;
+        if (under) hit.push(tr);
       }
-      if (!hit) return null;
-      var from = 999, to = 0;
-      for (var key in secs) {
-        var n = +key;
-        sections[n] = { h: h }; // new object, so undo keeps the old one
-        from = Math.min(from, n * 2 + 1);
-        to = Math.max(to, n * 2 + 2);
-      }
-      // if those bars are playing right now, switch the sound at once
-      if (this.playing && secs[Math.floor((shown % total) / STEPS)]) Z.Audio.setHarmony(h);
+      if (!hit.length) return null;
+      var sec = sectionFor(h);
+      if (sec < 0) return null;
+      var start = sec * STEPS;
+      hit.forEach(function (tr) {
+        if (tr.start === start) return;
+        tracks.forEach(function (t, j) {           // the melody and its second voice move together
+          if (t !== tr && !(t.voice2 && t.mainId === tr.id)) return;
+          var moved = {};
+          for (var key in t) moved[key] = t[key]; // a new object, so undo keeps the old one
+          moved.start = start;
+          tracks[j] = moved;
+        });
+      });
+      var total = this.total();
+      if (this.playing && Math.floor((shown % total) / STEPS) === sec) Z.Audio.setHarmony(h);
       this.changed();
-      return { from: from, to: to };
+      return { from: sec + 1, to: sec + 1 };
     },
 
     // put a finished melody into the piece.
@@ -458,14 +463,15 @@ var Z = window.Z || (window.Z = {});
       if (!segs) return this.placeSeq(tr);
       var where = [], first = null;
       for (var i = 0; i < segs.length; i++) {
-        var sg = segs[i], sf = sectionFor(sg.c);
+        var sg = segs[i], si = sectionFor(sg.c);
         var part = { kind: tr.kind, inst: tr.inst, rough: tr.rough, color: tr.color, events: rebase(sg.events) };
-        if (!sf) { var r0 = this.placeSeq(part); if (!first) first = r0; continue; }
-        var label = Z.PALETTE[sg.c].name + " (Takt " + (sf.i * 2 + 1) + "–" + (sf.i * 2 + 2) + ")";
-        if (sf.busy) {
-          var mode = this.enrich(part, sf.i, true);
+        if (si < 0) { var r0 = this.placeSeq(part); if (!first) first = r0; continue; }
+        var sf = { i: si };
+        var label = Z.PALETTE[sg.c].name + " (Takt " + (si + 1) + ")";
+        if (ownIn(si) >= 2) { // the bar already has two melodies: it gets a second voice or a variation
+          var mode = this.enrich(part, si, true);
           where.push((mode === "zweite" ? "2. Stimme in " : "Variation in ") + label);
-          if (!first) first = { bar: sf.i * 2 + 1, sec: STEPS * this.stepDur() };
+          if (!first) first = { bar: si + 1, sec: STEPS * this.stepDur() };
           continue;
         }
         if (i > 0) { // echo of the previous part's last note
@@ -475,7 +481,7 @@ var Z = window.Z || (window.Z = {});
           part.events.unshift(echo);
         }
         this.put(part, sf.i * STEPS, 0);
-        if (!first) first = { bar: sf.i * 2 + 1, bars: part.len / 16, sec: part.len * this.stepDur() };
+        if (!first) first = { bar: sf.i + 1, bars: part.len / 16, sec: part.len * this.stepDur() };
         where.push(label);
       }
       this.changed();
@@ -483,35 +489,48 @@ var Z = window.Z || (window.Z = {});
       return first;
     },
 
-    // on empty paper: right after the previous melody, on a full beat
+    // on empty paper: into the next bar that still has room (the piece doesn't grow by itself –
+    // only colours add bars). All bars full: the melody there gets a variation.
     placeSeq: function (tr) {
-      var len = trackLen(tr);
       if (!sections.length) sections.push({ h: Z.Audio.harmony, auto: true });
-      updateSpans();
-      var start = Math.ceil(cursor / 4) * 4;
-      // something already plays there? Then the first bars without their own melody, or the end
-      var busy = tracks.some(function (t) { return Math.min(t.start + t.len, start + len) > Math.max(t.start, start); });
-      if (busy) {
-        start = this.total();
-        for (var f = 0; f < spans.length; f++) if (!spans[f]) { start = f * STEPS; break; }
+      var n = sections.length, startSec = Math.floor(cursor / STEPS) % n, pick = -1;
+      for (var want = 0; want < 2 && pick < 0; want++) {
+        for (var k = 0; k < n; k++) { var si = (startSec + k) % n; if (ownIn(si) <= want) { pick = si; break; } }
       }
-      // the piece grows with the last harmony, so the melody fits after the others
-      while (start + len > this.total() && sections.length < MAX_SECTIONS) {
-        sections.push({ h: sections[sections.length - 1].h, auto: true });
-      }
-      if (start + len > this.total()) {
-        // full: vary the melody of the next section (one after the other, round and round)
-        var sec = varyNext % Math.max(1, sections.length);
+      var part = { kind: tr.kind, inst: tr.inst, rough: tr.rough, color: tr.color, events: rebase(tr.events) };
+      if (pick < 0) {
+        var sec = varyNext % n;
         varyNext++;
-        var part = { kind: tr.kind, inst: tr.inst, rough: tr.rough, color: tr.color, events: rebase(tr.events) };
         this.enrich(part, sec, false);
         this.changed();
-        return { bar: sec * 2 + 1, sec: STEPS * this.stepDur(), where: ["Variation (Takt " + (sec * 2 + 1) + "–" + (sec * 2 + 2) + ")"] };
+        return { bar: sec + 1, sec: STEPS * this.stepDur(), where: ["Variation (Takt " + (sec + 1) + ")"] };
       }
-      cursor = start + len;
-      this.put(tr, start, layer);
+      cursor = (pick + 1) * STEPS;
+      this.put(part, pick * STEPS, 0);
       this.changed();
-      return { bar: Math.floor(start / 16) + 1, bars: len / 16, sec: len * this.stepDur() };
+      return { bar: pick + 1, bars: part.len / 16, sec: part.len * this.stepDur() };
+    },
+
+    // which bar a stroke at (x, y) would go into: { i, isNew } (for the highlight in the timeline)
+    targetFor: function (x, y) {
+      var c = Z.Field.at(x, y), n = sections.length;
+      if (c >= 0) {
+        for (var i = 0; i < n; i++) if (sections[i].h === c && !sections[i].auto) return { i: i, isNew: false };
+        for (var a = 0; a < n; a++) if (sections[a].auto) return { i: a, isNew: false };
+        return n < MAX_SECTIONS ? { i: n, isNew: true } : { i: 0, isNew: false };
+      }
+      if (!n) return { i: 0, isNew: true };
+      var startSec = Math.floor(cursor / STEPS) % n;
+      for (var want = 0; want < 2; want++)
+        for (var k = 0; k < n; k++) { var si = (startSec + k) % n; if (ownIn(si) <= want) return { i: si, isNew: false }; }
+      return { i: varyNext % n, isNew: false };
+    },
+
+    // a bar without a colour (for templates); the first colours painted take these bars over
+    addAutoSection: function () {
+      if (sections.length >= MAX_SECTIONS) return;
+      sections.push({ h: Z.Audio.harmony, auto: true });
+      this.changed();
     },
 
     // the piece is full: add a harmonic second voice (same colour, once per section),
@@ -847,9 +866,9 @@ var Z = window.Z || (window.Z = {});
         }
       } else if (!this.mute.mel && sections.length && !tracks.length) {
         // only colours so far: the game plays a little motif of its own, in the colours' harmonies
-        var sm = seedMotif(), sev = sm.byStep[local];
+        var sm = seedMotif(), sev = sm.byStep[(sec % 2) * STEPS + local];
         for (var q = 0; q < sev.length; q++) {
-          var se = sec % 2 ? vary(sev[q], 1, sm) : sev[q];
+          var se = sec % 4 >= 2 ? vary(sev[q], 1, sm) : sev[q];
           var sp = guide(sm, se, local, h, used);
           if (sp === null) continue;
           used.push(sp);
@@ -862,9 +881,9 @@ var Z = window.Z || (window.Z = {});
         var ownBars = spans.filter(function (x) { return !!x; }).length;
         var gameShare = 1 - ownBars / sections.length;
         var dk = T < duckUntil ? 0.6 : 1;
-        if (local === 0 || local === 16 || local === 28) {
-          var bn = local === 0 ? 0 : local === 16 ? 1 : 2;
-          Z.Audio.play("epiano", Z.Music.chordTone(h, bn, 0), { when: when, dur: (local === 28 ? 3 : 14) * sd, vel: (local === 28 ? 0.14 : 0.22) * dk, pan: -0.15 });
+        if (local === 0 || local === 8 || local === 14) {
+          var bn = local === 0 ? 0 : local === 8 ? 1 : 2;
+          Z.Audio.play("epiano", Z.Music.chordTone(h, bn, 0), { when: when, dur: (local === 14 ? 2 : 7) * sd, vel: (local === 0 ? 0.22 : local === 8 ? 0.16 : 0.11) * dk, pan: -0.15 });
         }
         if (!spans[sec] && local % 2 === 0) {
           var am = Z.Music.chordTone(h, ARP[(local / 2) % ARP.length], 1);
@@ -882,7 +901,7 @@ var Z = window.Z || (window.Z = {});
         var pc = perc[p];
         for (var j = 0; j < pc.hits.length; j++) {
           var hit = pc.hits[j];
-          if (hit.s !== local) continue;
+          if (hit.s - (sec % 2) * STEPS !== local) continue; // 2-bar patterns run over two bars
           Z.Audio.perc(hit.k, { when: when, vel: hit.v * 0.9, pan: pc.pan });
           if (hit.v >= 0.5) this.flash(pc.x, pc.y, when, pc.color, 0.9);
         }

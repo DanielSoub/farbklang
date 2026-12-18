@@ -677,7 +677,7 @@ var Z = window.Z || (window.Z = {});
         p.g.gain.setTargetAtTime(0, t, 0.9);
         for (var k = 0; k < p.oscs.length; k++) p.oscs[k].stop(t + 6);
       }
-      pads = [makePad(h)];
+      pads = []; // no held background chord any more: the colour only sets the key
     },
 
     // 0 = quiet and dark, 1 = full and bright (while painting)
@@ -686,7 +686,7 @@ var Z = window.Z || (window.Z = {});
       var t = ac.currentTime;
       padFilter.frequency.setTargetAtTime(500 + a * 2200, t, 0.5);
       // painting brings the soft chord in; at rest it is silent (unless a piece is playing)
-      if (!padOff) padBus.gain.setTargetAtTime(padBase + (a > 0.2 ? a * 0.4 : 0), t, a > 0.2 ? 0.5 : 1.2);
+      // (the held background chord is gone)
     },
 
     // 0 = calm, 1 = restless (jagged lines make the pad wobble)
@@ -786,11 +786,7 @@ var Z = window.Z || (window.Z = {});
     // the soft chord pad ("sound carpet") on / off
     setPadOn: function (on) { padOff = !on; if (ac) padBus.gain.setTargetAtTime(on ? padBase : 0, ac.currentTime, 0.3); },
     // how loud the soft chord is at rest (0 = silent; a playing piece sets it a little higher)
-    setPadBase: function (v) {
-      if (padBase === v) return;
-      padBase = v;
-      if (ac && !padOff) padBus.gain.setTargetAtTime(v, ac.currentTime, 1.0);
-    },
+    setPadBase: function () {},
 
     setMuted: function (m) {
       muted = m;
