@@ -719,6 +719,29 @@ var Z = window.Z || (window.Z = {});
       });
     },
 
+    // a soft chord when a colour is chosen: it swells in gently and fades away within a few seconds
+    colorChime: function (h) {
+      if (!ac || busy()) return;
+      var t = ac.currentTime, chord = Z.PALETTE[h].chord;
+      building = [];
+      var out = route(0, 0.9, 0.15);
+      var lp = filter("lowpass", 1800, 0.5, out);
+      var env = gain(0, lp);
+      env.gain.setValueAtTime(0, t);
+      env.gain.linearRampToValueAtTime(0.11, t + 0.35);
+      env.gain.setTargetAtTime(0, t + 0.5, 0.75);   // gone after about 3 seconds
+      var first = null;
+      for (var k = 0; k < 4; k++) {
+        var f = mtof(Z.ROOT + 12 + chord[k % chord.length]);
+        var o1 = osc("sine", f, gain(0.5, env), t + k * 0.06, t + 4.2);
+        var o2 = osc("triangle", f * 1.003, gain(0.18, env), t + k * 0.06, t + 4.2);
+        o2.detune.value = 4;
+        if (!first) first = o1;
+      }
+      voice(first);
+      building = null;
+    },
+
     // shortcuts used by the free-drawing mode
     note: function (m, o) { this.play("glas", m, o); },
     bell: function (m, o) { this.play("glocken", m, o); },
