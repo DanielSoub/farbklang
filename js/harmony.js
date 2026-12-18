@@ -56,12 +56,35 @@ var Z = window.Z || (window.Z = {});
     noteForY: function (y, h, harmonyIndex, lo, hi) {
       return Z.Music.noteForT(1 - y / h, harmonyIndex, lo, hi);
     },
-    // t = height between 0 (bottom) and 1 (top) -> note of the harmony's scale
-    noteForT: function (t, harmonyIndex, lo, hi) {
-      var notes = scaleNotes(Z.PALETTE[harmonyIndex].scale, lo || Z.MEL_LOW, hi || Z.MEL_HIGH);
+    // t = height between 0 (bottom) and 1 (top) -> note of the harmony's scale.
+    // lv (how fast you drew): 0 = slow = every scale note (small steps),
+    // 1 = medium = no half-tone steps, 2 = fast = only chord tones (bigger jumps)
+    noteForT: function (t, harmonyIndex, lo, hi, lv) {
+      var p = Z.PALETTE[harmonyIndex];
+      lo = lo || Z.MEL_LOW; hi = hi || Z.MEL_HIGH;
+      var notes = scaleNotes(p.scale, lo, hi);
+      if (lv === 1) {
+        var gapped = [];
+        for (var i = 0; i < notes.length; i++) {
+          if (gapped.length && notes[i] - gapped[gapped.length - 1] < 2) continue; // skip half-tone neighbours
+          gapped.push(notes[i]);
+        }
+        if (gapped.length >= 4) notes = gapped;
+      } else if (lv === 2) {
+        var pcs = p.chord.map(function (c) { return ((c % 12) + 12) % 12; });
+        var chordNotes = [];
+        for (var m = lo; m <= hi; m++) {
+          if (pcs.indexOf(((m - Z.ROOT) % 12 + 12) % 12) < 0) continue;
+          if (chordNotes.length && m - chordNotes[chordNotes.length - 1] < 3) continue; // at least a minor third apart
+          chordNotes.push(m);
+        }
+        if (chordNotes.length >= 4) notes = chordNotes;
+      }
       t = Math.max(0, Math.min(1, t));
       return notes[Math.round(t * (notes.length - 1))];
     },
+    // drawing speed (pixels per second) -> lv for noteForT
+    speedLevel: function (pxPerSec) { return pxPerSec < 350 ? 0 : pxPerSec < 1000 ? 1 : 2; },
     // n-th note of the scale counted upwards from a start note
     step: function (harmonyIndex, start, n) {
       var notes = scaleNotes(Z.PALETTE[harmonyIndex].scale, 30, 110);

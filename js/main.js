@@ -135,7 +135,8 @@ var Z = window.Z || (window.Z = {});
         Z.Ink.begin(x, y, Z.UI.lineSize);
         s.rx = x; s.ry = y; s.angle = null; s.rough = 0.15; s.dist = 0; s.lastNote = 0;
         s.t0 = performance.now();
-        s.rec = [{ x: x, y: y, c: false, ms: 0 }]; s.daSum = 0; s.daN = 0; s.corners = 0; s.len = 0;
+        s.speed = 0; s.lv = 0; s.lastT = s.t0;
+        s.rec = [{ x: x, y: y, c: false, ms: 0, lv: 0 }]; s.daSum = 0; s.daN = 0; s.corners = 0; s.len = 0;
         followHarmony(x, y);
         Z.Audio.setActivity(0.35);
         this.play(s, x, y);
@@ -160,21 +161,26 @@ var Z = window.Z || (window.Z = {});
         s.angle = a;
         s.dist += d; s.len += d;
         s.rx = x; s.ry = y;
-        s.rec.push({ x: x, y: y, c: corner, ms: performance.now() - s.t0 });
+        // how fast? fast drawing = bigger melodic jumps, fewer notes
+        var tNow = performance.now();
+        s.speed = s.speed * 0.6 + (d / Math.max(4, tNow - s.lastT) * 1000) * 0.4;
+        s.lastT = tNow;
+        s.lv = Z.Music.speedLevel(s.speed);
+        s.rec.push({ x: x, y: y, c: corner, ms: tNow - s.t0, lv: s.lv });
         followHarmony(x, y);
         Z.Audio.setTension(Math.max(0, (s.rough - 0.15) * 1.4));
         var now = performance.now();
-        var step = 48 - s.rough * 28;
+        var step = (48 - s.rough * 28) * [1, 1.5, 2.4][s.lv];
         if ((corner && now - s.lastNote > 60) || (s.dist > step && now - s.lastNote > 85)) this.play(s, x, y);
       },
       play: function (s, x, y) {
         s.dist = 0;
         s.lastNote = performance.now();
-        var m = Z.Music.noteForY(y, Z.Layers.H, Z.Audio.harmony);
+        var m = Z.Music.noteForT(1 - y / Z.Layers.H, Z.Audio.harmony, undefined, undefined, s.lv);
         var o = { rough: s.rough, pan: pan(x), vel: 0.55 + s.rough * 0.2, dur: 0.2 + (1 - s.rough) * 0.6 };
         Z.Audio.play(inst(), m, o);
         // very jagged lines may add a crunchy neighbour note
-        if (s.rough > 0.6 && Math.random() < 0.3) Z.Audio.play(inst(), m + (Math.random() < 0.5 ? 1 : -1), { rough: s.rough, pan: o.pan, vel: 0.3, dur: 0.2 });
+        if (s.lv === 0 && s.rough > 0.6 && Math.random() < 0.3) Z.Audio.play(inst(), m + (Math.random() < 0.5 ? 1 : -1), { rough: s.rough, pan: o.pan, vel: 0.3, dur: 0.2 });
         rippleAll(x, y, 0.6 + (1 - s.rough) * 0.6);
       },
       up: function (s) {
@@ -186,7 +192,7 @@ var Z = window.Z || (window.Z = {});
         if (h) { // close the little gap to the line it was heading for
           Z.Ink.line(s.fx, s.fy, h.x, h.y, Z.UI.lineSize);
           s.fx = h.x; s.fy = h.y;
-          s.rec.push({ x: h.x, y: h.y, c: false, ms: performance.now() - s.t0 });
+          s.rec.push({ x: h.x, y: h.y, c: false, ms: performance.now() - s.t0, lv: s.lv });
         }
         addEnds(s.sx, s.sy); addEnds(s.fx, s.fy);
         if (!composing()) return;

@@ -118,7 +118,7 @@ var Z = window.Z || (window.Z = {});
   function pitch(e, h) {
     if (e.k === "semi") return Z.Music.noteForT(e.t, h, 57, 81) + e.semi;
     if (e.k === "chord") return Z.Music.chordTone(h, e.n, e.o);
-    return Z.Music.noteForT(e.t, h, 57, 88);
+    return Z.Music.noteForT(e.t, h, 57, 88, e.lv);
   }
 
   // percussion patterns for filled areas (32 steps = 2 bars)
@@ -301,17 +301,20 @@ var Z = window.Z || (window.Z = {});
         var grid = 1;
         if (cs.length < 4) { cs = pts; grid = 2; }
         ev = timed(cs, grid, function (p, n) {
-          return { k: "t", t: tOf(p.y), d: 0.45, v: n % 2 ? 0.5 : 0.72, x: p.x, y: p.y };
+          return { k: "t", t: tOf(p.y), d: 0.45, v: n % 2 ? 0.5 : 0.72, x: p.x, y: p.y, lv: p.lv };
         });
       } else {
-        var raw = timed(pts, 2, function (p) { return { k: "t", t: tOf(p.y), d: 2, v: 0.52, x: p.x, y: p.y }; });
+        var raw = timed(pts, 2, function (p, n) {
+          if (p.lv === 2 && n % 2 === 1) return null; // fast: skip notes, let the others ring longer
+          return { k: "t", t: tOf(p.y), d: 2, v: p.lv === 2 ? 0.58 : 0.52, x: p.x, y: p.y, lv: p.lv };
+        });
         ev = [];
         for (var i = 0; i < raw.length; i++) {
           var e = raw[i], nx = raw[i + 1];
           e.d = nx ? Math.min(nx.s - e.s, 6) : 4;  // hold until the next note; pauses stay pauses
           var prev = ev[ev.length - 1];
           if (prev && prev.s + prev.d === e.s && prev.d < 12 &&
-              Z.Music.noteForT(prev.t, h0, 57, 88) === Z.Music.noteForT(e.t, h0, 57, 88)) {
+              Z.Music.noteForT(prev.t, h0, 57, 88, prev.lv) === Z.Music.noteForT(e.t, h0, 57, 88, e.lv)) {
             prev.d += e.d; // same note again: tie it into one longer note
             continue;
           }

@@ -10,7 +10,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Kreatives Zen-Spiel ohne Ziel, für Handy und PC (Touch, Maus, Stift). Malen + Zentangle + Klangwelten.
 - Farben = weiche Aquarell-Verläufe; jede Farbe = Harmonie (hell/warm = Dur/Lydisch, dunkel = Jazz/alteriert). "Nass mischen" verwischt Farben, "Verlaufen lassen" lässt alles ineinanderfließen (Musik folgt trotzdem der gewählten Farbe).
 - Ausmalen: Flächen, die von Linien umschlossen sind, füllen sich mit Aquarellfarbe.
-- Linien (frei/gerade) und Muster in allen Farben. Linie = Melodie: oben hoch, unten tief; rund = weich, zackig = rau/stakkato. Farbige Tusche nutzt die Harmonie ihrer Farbe, schwarze Tusche die Farbe darunter.
+- Linien (frei/gerade) und Muster in allen Farben. Linie = Melodie: oben hoch, unten tief; Tempo des Malens = Intervalle (langsam = Tonleiter-Schritte, mittel = ohne Halbtöne, schnell = nur Akkordtöne ≥ kleine Terz, weniger Noten); rund = weich, zackig = rau/stakkato. Farbige Tusche nutzt die Harmonie ihrer Farbe, schwarze Tusche die Farbe darunter.
 - 8 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Handpan, Gong. Das gewählte Instrument gilt für ALLES, was danach gemalt wird (auch Farb-Klänge, Muster). Audio stiehlt bei zu vielen Stimmen die älteste (statt neue Töne zu verschlucken).
 - Magnet (Linie/Gerade, an/aus in der Leiste): Linien rasten an Linien-Enden bzw. der nächsten Linie ein (Ring zeigt das Ziel), damit Flächen geschlossen sind.
 - Mandala-Knopf auch unten in der Leiste (gut fürs Handy).
