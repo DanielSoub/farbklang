@@ -12,7 +12,7 @@ var Z = window.Z || (window.Z = {});
       icon: '<circle cx="12" cy="12" r="7" fill="currentColor"/>' },
     { id: "tom", label: "Tom", vel: 0.7, r: 6,
       icon: '<circle cx="12" cy="12" r="5" fill="currentColor"/>' },
-    { id: "frame", label: "Rahmen00ADtrommel", vel: 0.7, r: 4.5,
+    { id: "frame", label: "Rahmen­trommel", vel: 0.7, r: 4.5,
       icon: '<circle cx="12" cy="12" r="3.6" fill="currentColor"/><circle cx="12" cy="12" r="7"/>' },
     { id: "handpan", label: "Handpan", vel: 0.65, r: 7,
       icon: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/>' },
