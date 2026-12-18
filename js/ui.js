@@ -231,7 +231,7 @@ var Z = window.Z || (window.Z = {});
             Z.Audio.init();
             if (self.mode === "free") Z.Audio.setHarmony(i);
             // tiny preview of the harmony
-            for (var k = 0; k < 3; k++) Z.Audio.bell(Z.Music.chordTone(i, k + 1, 2), { when: k * 0.12, vel: 0.21, pan: (k - 1) * 0.4 });
+            for (var k = 0; k < 3; k++) Z.Audio.play(self.instrument, Z.Music.chordTone(i, k + 1, 1), { when: k * 0.12, vel: 0.18, pan: (k - 1) * 0.4, dur: 0.6 });
             self.buildSub();
           }));
       });
@@ -246,7 +246,7 @@ var Z = window.Z || (window.Z = {});
           i === self.inkColor, p.name + " · " + p.mode, function () {
             self.inkColor = i;
             Z.Audio.init();
-            Z.Audio.play(self.instrument, Z.Music.chordTone(i, 2, 1), { vel: 0.24, dur: 0.6 });
+            Z.Audio.play(self.instrument, Z.Music.chordTone(i, 2, 1), { vel: 0.2, dur: 0.6 });
             self.buildSub();
           });
         b.classList.add("ink");
