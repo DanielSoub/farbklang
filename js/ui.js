@@ -53,7 +53,21 @@ var Z = window.Z || (window.Z = {});
       $("start").addEventListener("click", function () {
         Z.Audio.init();
         $("intro").classList.add("hidden");
+        if (!self.started) { self.started = true; self.showStart(); }
       });
+      var tpls = document.querySelectorAll("#startPanel .tpl");
+      for (var tp = 0; tp < tpls.length; tp++) {
+        tpls[tp].addEventListener("click", function () {
+          var id = this.getAttribute("data-tpl");
+          $("startPanel").classList.add("hidden");
+          if (!id) return;
+          Z.Audio.init();
+          Z.Layers.snapshot();
+          Z.Templates.apply(id);
+          var name = this.textContent;
+          self.toast("Vorlage „" + name + "“ · die Beispiel-Melodie läuft. Male Farben darüber oder fülle Flächen aus.", 4200);
+        });
+      }
 
       // free / compose
       var modes = document.querySelectorAll("#modeSwitch button");
@@ -85,6 +99,8 @@ var Z = window.Z || (window.Z = {});
       this.setTool("color");
       this.renderCompose();
     },
+
+    showStart: function () { $("startPanel").classList.remove("hidden"); },
 
     closePanels: function () { $("instPanel").classList.remove("open"); },
 
@@ -267,6 +283,8 @@ var Z = window.Z || (window.Z = {});
       for (var i = 0; i < modes.length; i++) modes[i].classList.toggle("active", modes[i].getAttribute("data-mode") === m);
       document.body.classList.toggle("composing", m === "compose");
       Z.Compose.setOn(m === "compose");
+      // what was drawn freely becomes the piece right away
+      if (m === "compose" && Z.FreeLog && Z.FreeLog.flush()) return;
       if (m === "compose") this.toast("Neue Farbe = 2 Takte · Linien & Muster = Melodien · Ausmalen = Rhythmus", 4200);
       else this.toast("Freies Spiel");
     },
@@ -336,6 +354,7 @@ var Z = window.Z || (window.Z = {});
       Z.FX.reset();
       if (this.mode === "free") Z.Audio.setHarmony(0);
       this.toast("Neue Leinwand · Rückgängig holt das Bild zurück");
+      this.showStart();
     },
 
     save: function () {

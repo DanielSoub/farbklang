@@ -93,7 +93,7 @@ var Z = window.Z || (window.Z = {});
       },
       up: function (s) {
         Z.Audio.setActivity(0.12);
-        if (!composing()) return;
+        if (!composing()) { logFree({ type: "color", idx: s.idx }); return; }
         // painted over lines / patterns? Then their bars change to this colour's key.
         var res = Z.Compose.recolorUnder(s.path, s.R * 0.6, s.idx);
         if (res) {
@@ -124,6 +124,7 @@ var Z = window.Z || (window.Z = {});
             Z.Audio.play(inst(), Z.Music.chordTone(idx, k * 2, res.frac > 0.1 ? 0 : 1), { when: k * 0.11, vel: 0.45, pan: pan(x), dur: 1.2 });
           }
           Z.Audio.perc(res.frac > 0.1 ? "kick" : "frame", { vel: 0.5 });
+          logFree({ type: "fill", frac: res.frac, idx: idx, x: x, y: y });
         }
       },
       move: function () {},
@@ -199,11 +200,11 @@ var Z = window.Z || (window.Z = {});
           s.rec.push({ x: h.x, y: h.y, c: false, ms: performance.now() - s.t0, lv: s.lv });
         }
         addEnds(s.sx, s.sy); addEnds(s.fx, s.fy);
-        if (!composing()) return;
         // how jagged was the whole line? (average bend + corners per 100px)
         var avg = s.daN ? s.daSum / s.daN : 0;
         var per100 = s.corners / Math.max(1, s.len / 100);
         var rough = Math.max(0, Math.min(1, Math.max(avg * 1.5, per100 / 2.5)));
+        if (!composing()) { logFree({ type: "line", rec: s.rec, rough: rough, inst: inst(), color: trackColor() }); return; }
         announce(rough > 0.42 ? "Stakkato-Melodie" : "Melodie", Z.Compose.fromLine(s.rec, rough, inst(), trackColor()));
       }
     },
@@ -229,6 +230,8 @@ var Z = window.Z || (window.Z = {});
           size: Z.UI.lineSize, color: Z.Ink.color, inst: inst() });
         if (composing()) {
           announce("Arpeggio", Z.Compose.fromStraight(s.ax, s.ay, s.bx, s.by, inst(), trackColor()));
+        } else {
+          logFree({ type: "straight", ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, inst: inst(), color: trackColor() });
         }
       },
       preview: function (s, ctx) {
@@ -255,6 +258,7 @@ var Z = window.Z || (window.Z = {});
       up: function () {
         var sum = Z.Patterns.up();
         Z.Audio.setActivity(0.12);
+        if (!composing() && sum && sum.items.length) logFree({ type: "pattern", sum: sum, inst: inst(), color: trackColor() });
         if (composing() && sum && sum.items.length) {
           var names = { perlen: "Spieluhr", boegen: "Wellen-Melodie", spirale: "Chromatischer Lauf", bluete: "Akkord-Arpeggio", ringe: "Tiefe Pulse",
             halbmond: "Mond-Melodie", blasen: "Blubber-Melodie", blitz: "Blitz-Stakkato", geflecht: "Klangteppich", schnecken: "Schnecken-Triller", schach: "Schach-Puls" };
@@ -292,6 +296,37 @@ var Z = window.Z || (window.Z = {});
   };
 
   var lastTapToast = 0;
+
+  // ---------------- free drawing -> composition ----------------
+  // What you draw in free mode is remembered. Switching to "Komponieren" turns it into the piece:
+  // colours become bars, lines and patterns melodies, filled areas rhythms.
+  var freeLog = [];
+  function logFree(e) { freeLog.push(e); }
+  Z.FreeLog = {
+    size: function () { return freeLog.length; },
+    save: function () { return freeLog.slice(); },
+    restore: function (arr) { freeLog = (arr || []).slice(); },
+    clear: function () { freeLog = []; },
+    flush: function () {
+      if (!freeLog.length) return false;
+      var C = Z.Compose, cols = [], mel = 0, rhy = 0;
+      freeLog.forEach(function (e) { if ((e.type === "color" || e.type === "fill") && cols.indexOf(e.idx) < 0) cols.push(e.idx); });
+      cols.forEach(function (c) { C.addSection(c); });
+      freeLog.forEach(function (e) {
+        if (e.type === "line") { if (C.fromLine(e.rec, e.rough, e.inst, e.color)) mel++; }
+        else if (e.type === "straight") { if (C.fromStraight(e.ax, e.ay, e.bx, e.by, e.inst, e.color)) mel++; }
+        else if (e.type === "pattern") { if (C.fromPattern(e.sum, e.inst, e.color)) mel++; }
+        else if (e.type === "fill") { C.fromFill(e.frac, e.idx, e.x, e.y); rhy++; }
+      });
+      freeLog = [];
+      var parts = [];
+      if (cols.length) parts.push(cols.length + (cols.length === 1 ? " Farbe" : " Farben"));
+      if (mel) parts.push(mel + (mel === 1 ? " Melodie" : " Melodien"));
+      if (rhy) parts.push(rhy + (rhy === 1 ? " Rhythmus" : " Rhythmen"));
+      Z.UI.toast("Dein Bild wird zum Stück: " + parts.join(" · "), 4200);
+      return true;
+    }
+  };
 
   // remember line ends (with their mirror copies) as magnets for the next line
   function addEnds(x, y) {

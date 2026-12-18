@@ -15,6 +15,8 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Dunkle Farben aufgehellt: Glut = Mixolydisch ♭6, Indigo = Dorisch m6/9, Pflaume = Moll-Pentatonik m9, Mitternacht = Lydisch-Dominant (Jazz).
 - 8 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Handpan, Gong. Das gewählte Instrument gilt für ALLES, was danach gemalt wird (auch Farb-Klänge, Muster). Audio stiehlt bei zu vielen Stimmen die älteste (statt neue Töne zu verschlucken).
 - Magnet (Linie/Gerade, an/aus in der Leiste): Linien rasten an Linien-Enden bzw. der nächsten Linie ein (Ring zeigt das Ziel), damit Flächen geschlossen sind.
+- Start-Vorlagen: auf frischer Leinwand (nach „Beginnen“ und „Neue Leinwand“) Auswahl Leeres Blatt / Wellen / Mandala / Kachel – schwarze Zentangle-Linien ohne Farbe, deren Leitlinien eine Beispiel-Melodie ergeben (schaltet auf Komponieren). `js/templates.js`.
+- Frei → Komponieren: frei Gemaltes (Farben, Linien, Geraden, Muster, Flächen) wird gemerkt und beim Wechsel sofort zum Stück (Farben = Takte, Linien/Muster = Melodien, Flächen = Rhythmen). Rückgängig/Neue Leinwand berücksichtigt das.
 - Mandala-Knopf auch unten in der Leiste (gut fürs Handy). Kleiner Pfeil oben am Menü klappt alle Menüs ein (nur „Menü“-Knopf bleibt).
 - Komponieren – immer Musik: Abschnitte ohne eigene Melodie loopen die nächstfrühere Melodie (leiser). Pausen in Melodien max. 2 Schläge. Neue Farbe/Melodie füllt neue bzw. leere Abschnitte; ist das Stück voll (8 Abschnitte = 16 Takte): eine NEUE Flächenfarbe bekommt trotzdem 2 Takte – sie ersetzt einen Abschnitt der Farbe mit den meisten Abschnitten (bei Gleichstand die zuerst gewählte Farbe); gleiche Farbe = harmonische 2. Stimme (Terz drüber/drunter je nachdem ob höher/tiefer gemalt), danach bzw. auf leerem Papier = Variation (neue Töne ersetzen alte im Zeitfenster, reihum).
 - Trommeln-Werkzeug: Punkt-Art in der Leiste wählen (Tiefe Trommel, Tom, Rahmentrommel, Handpan, Holz, Besen, Shaker, Zimbel) – jede Punkt-Art = eigene Trommel, der Punkt sieht aus wie das Symbol. Handpan gestimmt: oben hoch, unten tief. Im Komponieren-Modus werden Taps auf die nächste 16tel quantisiert und loopen alle 2 Takte.
@@ -35,6 +37,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - `js/brushes.js`: watercolour brush (dry/wet), "let it run", coloured calligraphic ink
 - `js/fill.js`: flood fill of closed areas (ink = walls)
 - `js/patterns.js`: Zentangle patterns (items carry timestamps for composing)
+- `js/templates.js`: start templates (Wellen, Mandala, Kachel)
 - `js/snap.js`: Magnet / snapping of lines
 - `js/drums.js`: drum tool (zones, dots, guide)
 - `js/compose.js`: composition mode (sections, sequential melodies, fill beats, recorded taps, scheduler)

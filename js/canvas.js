@@ -106,7 +106,7 @@ var Z = window.Z || (window.Z = {});
   L.snapshot = function () {
     Z.Fill.flush();
     history.push({ color: makeLayer(L.color.width, L.color.height, L.color), ink: makeLayer(L.ink.width, L.ink.height, L.ink),
-      field: Z.Field.count(), comp: Z.Compose.save() });
+      field: Z.Field.count(), comp: Z.Compose.save(), log: Z.FreeLog ? Z.FreeLog.save() : [] });
     if (history.length > 15) history.shift();
   };
   L.undo = function () {
@@ -114,6 +114,7 @@ var Z = window.Z || (window.Z = {});
     if (!h) return false;
     Z.Fill.clear();
     Z.Compose.restore(h.comp);
+    if (Z.FreeLog) Z.FreeLog.restore(h.log);
     L.colorCtx.setTransform(1, 0, 0, 1, 0, 0);
     L.inkCtx.setTransform(1, 0, 0, 1, 0, 0);
     L.colorCtx.clearRect(0, 0, L.color.width, L.color.height);
@@ -130,6 +131,7 @@ var Z = window.Z || (window.Z = {});
     L.colorCtx.clearRect(0, 0, L.color.width, L.color.height);
     L.inkCtx.clearRect(0, 0, L.ink.width, L.ink.height);
     Z.Field.clear();
+    if (Z.FreeLog) Z.FreeLog.clear();
     Z.Fill.clear();
     Z.Compose.clear();
   };

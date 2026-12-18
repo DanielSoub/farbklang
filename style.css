@@ -405,3 +405,24 @@ body.minimized #top, body.minimized #topLeft, body.minimized #instPanel { opacit
     scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 4px; }
   .patRow::-webkit-scrollbar { display: none; }
 }
+
+/* start: empty sheet or a template */
+#startPanel {
+  position: fixed; inset: 0; z-index: 9;
+  display: grid; place-items: center; padding: 16px;
+  background: rgba(245, 240, 231, 0.35);
+  transition: opacity 0.5s, visibility 0.5s;
+}
+#startPanel.hidden { opacity: 0; visibility: hidden; }
+.startCard { max-width: 520px; padding: 22px 22px 16px; }
+.startCard h2 { margin: 0 0 6px; font-weight: normal; font-size: 26px; }
+.tplGrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+.tpl {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 12px 4px 10px; border-radius: 18px; background: rgba(255,255,255,0.6);
+  box-shadow: 0 2px 10px rgba(60,40,30,0.08); transition: transform 0.2s, background 0.2s;
+}
+.tpl:hover { transform: translateY(-2px); background: rgba(255,255,255,0.95); }
+.tpl svg { width: 52px; height: 52px; stroke-width: 1.3; }
+.tpl span { font-size: 14px; }
+@media (max-width: 520px) { .tplGrid { grid-template-columns: repeat(2, 1fr); } }

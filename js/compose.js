@@ -447,12 +447,12 @@ var Z = window.Z || (window.Z = {});
         var grid = 1;
         if (cs.length < 4) { cs = pts; grid = 2; }
         ev = timed(cs, grid, function (p, n) {
-          return { k: "t", t: tOf(p.y), d: 0.45, v: n % 2 ? 0.5 : 0.72, x: p.x, y: p.y, lv: p.lv };
+          return { k: "t", t: p.t !== undefined ? p.t : tOf(p.y), d: 0.45, v: n % 2 ? 0.5 : 0.72, x: p.x, y: p.y, lv: p.lv };
         });
       } else {
         var raw = timed(pts, 2, function (p, n) {
           if (p.lv === 2 && n % 2 === 1) return null; // fast: skip notes, let the others ring longer
-          return { k: "t", t: tOf(p.y), d: 2, v: p.lv === 2 ? 0.58 : 0.52, x: p.x, y: p.y, lv: p.lv };
+          return { k: "t", t: p.t !== undefined ? p.t : tOf(p.y), d: 2, v: p.lv === 2 ? 0.58 : 0.52, x: p.x, y: p.y, lv: p.lv };
         });
         ev = [];
         for (var i = 0; i < raw.length; i++) {
