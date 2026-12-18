@@ -336,10 +336,16 @@ body.composing #composeBar { display: flex; }
 .break { flex-basis: 100%; height: 0; }
 .swatch.ink { width: 24px; height: 24px; }
 
+@media (max-width: 400px) {
+  #top #bInst { padding: 0 8px 0 6px; }
+  #tools button small { font-size: 10px !important; }
+}
 @media (max-width: 620px) {
   #tools button { width: 52px; }
   #tools { gap: 2px; }
   #instName { font-size: 12px; }
+  #cInfo { display: none; }
+  #composeBar { min-width: 0; }
   #tools button small { font-size: 11px; }
   .swatch { width: 24px; height: 24px; }
   .swatch.ink { width: 21px; height: 21px; }
