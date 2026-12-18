@@ -13,6 +13,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Linien (frei/gerade) und Muster in allen Farben. Linie = Melodie: oben hoch, unten tief; Tempo des Malens = Intervalle (langsam = Tonleiter-Schritte, mittel = ohne Halbtöne, schnell = nur Akkordtöne ≥ kleine Terz, weniger Noten); rund = weich, zackig = rau/stakkato. Farbige Tusche nutzt die Harmonie ihrer Farbe, schwarze Tusche die Farbe darunter.
 - Muster (11): Perlen, Bögen, Spirale, Blüte, Ringe + Zentangle-Klassiker Halbmond (Crescent Moon), Blasen (Tipple), Blitz (Static), Geflecht (Hollibaugh), Schnecken (Printemps), Schach (Knightsbridge) – jedes mit eigener Musik.
 - Dunkle Farben aufgehellt: Glut = Mixolydisch ♭6, Indigo = Dorisch m6/9, Pflaume = Moll-Pentatonik m9, Mitternacht = Lydisch-Dominant (Jazz).
+- Aufführen-Modus (3. Knopf oben links, `js/perform.js`): Stück läuft weiter, Bild = Effekt-Pad (x: Filter dunkel↔hell, y: Echo-Wurf, gleitet beim Loslassen zurück); Regler Bass/Mitte/Höhen/Hall/Echo, Echo-Rhythmus 1/8 · 1/4 · punktiert (tempo-synchron), Schalter Melodien/Rhythmus/Klangteppich, Neutral. Master-Effektkette in audio.js (EQ → Low-/Highpass → Kompressor). Beim Verlassen wird alles zurückgesetzt.
 - Kreis-Werkzeug (Taste 7): Mitte antippen, nach außen ziehen (Magnet); Musik = runde Melodie durch den Akkord hinauf und zurück, klein = hoch, groß = tief, mit Swing.
 - Instrumente realistischer (audio.js): Klavier mit 3 Saiten, Helligkeit klingt ab, Hammer; Streicher-Ensemble mit Korpus-Resonanzen, Bogenrauschen, spätem Vibrato; Flöte mit Atem und Chiff; Kalimba mit Zungen-Obertönen und Holzkasten; Glocken mit Metallstab-Obertönen; Glas als geriebenes Kristallglas; Handpan und Gong verfeinert.
 - 8 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Handpan, Gong. Das gewählte Instrument gilt für ALLES, was danach gemalt wird (auch Farb-Klänge, Muster). Audio stiehlt bei zu vielen Stimmen die älteste (statt neue Töne zu verschlucken).
@@ -43,6 +44,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - `js/brushes.js`: watercolour brush (dry/wet), "let it run", coloured calligraphic ink
 - `js/fill.js`: flood fill of closed areas (ink = walls)
 - `js/patterns.js`: Zentangle patterns (items carry timestamps for composing)
+- `js/perform.js`: perform mode (effects pad + controls)
 - `js/templates.js`: start templates (Wellen, Mandala, Kachel)
 - `js/snap.js`: Magnet / snapping of lines
 - `js/drums.js`: drum tool (zones, dots, guide)

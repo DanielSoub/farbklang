@@ -6,6 +6,7 @@ var Z = window.Z || (window.Z = {});
 (function () {
   var ac = null;
   var dry, revSend, dlySend, padFilter, padBus, lfo, lfoGain, master;
+  var fx = {}, padOff = false;  // master effects for the perform mode (EQ, filter, hall, echo)
   var pads = [];
   var current = -1;
   var live = [];        // sounding voices, oldest first
@@ -500,20 +501,32 @@ var Z = window.Z || (window.Z = {});
       comp.attack.value = 0.01; comp.release.value = 0.4;
       comp.connect(master);
 
-      dry = gain(0.8, comp);
+      // master effects: everything runs through EQ (bass / mid / treble) and a sweep filter
+      var bus = gain(1);
+      fx.low = filter("lowshelf", 180, 0.7);
+      fx.mid = filter("peaking", 1000, 0.8);
+      fx.high = filter("highshelf", 4500, 0.7);
+      fx.lp = filter("lowpass", 20000, 1.2);
+      fx.hp = filter("highpass", 20, 0.7);
+      bus.connect(fx.low); fx.low.connect(fx.mid); fx.mid.connect(fx.high); fx.high.connect(fx.lp); fx.lp.connect(fx.hp); fx.hp.connect(comp);
+
+      dry = gain(0.8, bus);
 
       var rev = ac.createConvolver();
       rev.buffer = impulse(5, 2.8);
       revSend = gain(1, rev);
-      rev.connect(gain(0.6, comp));
+      fx.revRet = gain(0.6, bus);
+      rev.connect(fx.revRet);
 
       var delay = ac.createDelay(2);
       delay.delayTime.value = 0.42;
       var dlyFilter = filter("lowpass", 2200);
       var fb = gain(0.38);
+      fx.delay = delay; fx.fb = fb;
       dlySend = gain(1, delay);
       delay.connect(dlyFilter); dlyFilter.connect(fb); fb.connect(delay);
-      dlyFilter.connect(gain(0.45, comp));
+      fx.dlyRet = gain(0.45, bus);
+      dlyFilter.connect(fx.dlyRet);
       dlyFilter.connect(gain(0.3, revSend));
 
       padFilter = filter("lowpass", 650, 0.7);
@@ -569,7 +582,7 @@ var Z = window.Z || (window.Z = {});
       if (!ac) return;
       var t = ac.currentTime;
       padFilter.frequency.setTargetAtTime(500 + a * 2200, t, 0.5);
-      padBus.gain.setTargetAtTime(0.3 + a * 0.35, t, 0.7);
+      if (!padOff) padBus.gain.setTargetAtTime(0.3 + a * 0.35, t, 0.7);
     },
 
     // 0 = calm, 1 = restless (jagged lines make the pad wobble)
@@ -621,6 +634,37 @@ var Z = window.Z || (window.Z = {});
       g.gain.linearRampToValueAtTime((vel || 0.5) * 0.12, t + 0.6);
       g.gain.linearRampToValueAtTime(0, t + 2.2);
     },
+
+    // ---------- perform mode effects ----------
+    // EQ in dB (-12 … +12)
+    setEQ: function (low, mid, high) {
+      if (!ac) return;
+      var t = ac.currentTime;
+      fx.low.gain.setTargetAtTime(low, t, 0.05);
+      fx.mid.gain.setTargetAtTime(mid, t, 0.05);
+      fx.high.gain.setTargetAtTime(high, t, 0.05);
+    },
+    // sweep filter: x 0..1 (0.5 = open). Left = dark (low-pass), right = thin (high-pass)
+    setSweep: function (x, glide) {
+      if (!ac) return;
+      var t = ac.currentTime, g = glide || 0.04;
+      var lp = x < 0.5 ? 220 * Math.pow(20000 / 220, x / 0.5) : 20000;
+      var hp = x > 0.5 ? 20 * Math.pow(2500 / 20, (x - 0.5) / 0.5) : 20;
+      fx.lp.frequency.setTargetAtTime(lp, t, g);
+      fx.hp.frequency.setTargetAtTime(hp, t, g);
+    },
+    // hall: 0..1 (0.45 = as before)
+    setHall: function (v) { if (ac) fx.revRet.gain.setTargetAtTime(v * 1.35, ac.currentTime, 0.1); },
+    // echo: amount 0..1 (0.45 = as before), feedback 0..0.85
+    setEcho: function (amount, feedback, glide) {
+      if (!ac) return;
+      var t = ac.currentTime, g = glide || 0.08;
+      fx.dlyRet.gain.setTargetAtTime(amount, t, g);
+      if (feedback !== undefined) fx.fb.gain.setTargetAtTime(Math.min(0.85, feedback), t, g);
+    },
+    setEchoTime: function (sec) { if (ac) fx.delay.delayTime.setTargetAtTime(Math.min(1.9, sec), ac.currentTime, 0.05); },
+    // the soft chord pad ("sound carpet") on / off
+    setPadOn: function (on) { padOff = !on; if (ac) padBus.gain.setTargetAtTime(on ? 0.35 : 0, ac.currentTime, 0.3); },
 
     setMuted: function (m) {
       muted = m;

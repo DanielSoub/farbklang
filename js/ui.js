@@ -94,7 +94,7 @@ var Z = window.Z || (window.Z = {});
         if (e.code === "Digit6") self.setTool("drum");
         if (e.code === "Digit7") self.setTool("circle");
         if (e.code === "KeyM") self.cycleSym();
-        if (e.code === "Space" && self.mode === "compose") { e.preventDefault(); self.togglePlay(); }
+        if (e.code === "Space" && self.mode !== "free") { e.preventDefault(); self.togglePlay(); }
       });
 
       this.setTool("color");
@@ -295,13 +295,25 @@ var Z = window.Z || (window.Z = {});
     // ---------- free / compose ----------
     setMode: function (m) {
       Z.Audio.init();
+      var from = this.mode;
       this.mode = m;
       var modes = document.querySelectorAll("#modeSwitch button");
       for (var i = 0; i < modes.length; i++) modes[i].classList.toggle("active", modes[i].getAttribute("data-mode") === m);
-      document.body.classList.toggle("composing", m === "compose");
-      Z.Compose.setOn(m === "compose");
+      var piece = m !== "free";
+      document.body.classList.toggle("composing", piece);
+      document.body.classList.toggle("performing", m === "perform");
+      this.closePanels();
+      if (Z.Compose.on !== piece) Z.Compose.setOn(piece);   // no restart when going compose <-> perform
+      if (m === "perform") { Z.Perform.enter(); if (!Z.Compose.playing) Z.Compose.setPlaying(true); }
+      else Z.Perform.leave();
       // what was drawn freely becomes the piece right away
-      if (m === "compose" && Z.FreeLog && Z.FreeLog.flush()) return;
+      var flushed = piece && from === "free" && Z.FreeLog && Z.FreeLog.flush();
+      if (m === "perform") {
+        if (!Z.Compose.tracks().length && !Z.Compose.counts().rhythms) this.toast("Male erst etwas – dann kannst du es hier aufführen", 3600);
+        else if (!flushed) this.toast("Bühne frei: wische übers Bild für Filter und Echo", 3600);
+        return;
+      }
+      if (flushed) return;
       if (m === "compose") this.toast("Neue Farbe = 2 Takte · Linien & Muster = Melodien · Ausmalen = Rhythmus", 4200);
       else this.toast("Freies Spiel");
     },
@@ -314,6 +326,7 @@ var Z = window.Z || (window.Z = {});
       var C = Z.Compose, tl = $("timeline");
       $("cPlay").classList.toggle("paused", !C.playing);
       $("cTempo").textContent = C.TEMPOS[C.tempo].label;
+      if (Z.Perform) Z.Perform.syncEcho();
       var secs = C.sections();
       var bar = $("tlSegs");
       bar.innerHTML = "";

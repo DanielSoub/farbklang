@@ -15,6 +15,7 @@
     <div id="modeSwitch">
       <button data-mode="free" class="active" title="Klang reagiert live auf jeden Strich">Frei</button>
       <button data-mode="compose" title="Dein Bild wird zu einem Musikstück, das sich wiederholt">Komponieren</button>
+      <button data-mode="perform" title="Dein Stück aufführen – mit Filter, Echo, Hall und EQ">Aufführen</button>
     </div>
     <div id="label"><span id="labelDot"></span><span id="labelTxt"></span></div>
   </div>
@@ -55,6 +56,7 @@
       <button id="cTempo" class="chip" title="Tempo"></button>
       <span id="cInfo"></span>
     </div>
+    <div id="performBar"></div>
     <div id="sub"></div>
     <div id="tools">
       <button data-tool="color" title="Farbe (1)"><span class="ic-color"></span><small>Farbe</small></button>
@@ -105,6 +107,7 @@
         <li><b>Kreis</b>: Finger in die Mitte, nach außen ziehen – ein Kreis wird zu einer runden Melodie, kleine Kreise klingen hoch, große tief. <b>Gerade</b> Linien erklingen als Arpeggio, <b>Muster</b> wachsen, solange du hältst.</li>
         <li><b>Trommeln</b>: Wähle unten eine Punkt-Art und tupfe – jeder Punkt ist ein Schlag. Große volle Punkte sind tiefe Trommeln, kleine Pünktchen Shaker und Holz, Ringe Handpan und Zimbel.</li>
         <li><b>Komponieren</b> (oben links): Dein Bild wird zum Musikstück. Jede neue Farbe bringt 2 Takte – malst du sie über Linien oder Muster, wechseln deren Takte in die Tonart der neuen Farbe. Linien und Muster werden Melodien – über einer Farbe in deren Takten, über mehreren Farben wandert die Melodie mit, auf leerem Papier eine nach der anderen – 1 Sekunde Malen ergibt ½ Sekunde Musik, im Takt. Takte ohne eigene Melodie wiederholen das bisher Gemalte, so läuft immer Musik. Ist das Stück voll, entstehen zweite Stimmen und Variationen. Getupfte Trommeln werden im Takt aufgenommen, ausgemalte Flächen bringen sanfte Rhythmen.</li>
+        <li><b>Aufführen</b> (oben links): Dein fertiges Stück läuft, und das Bild wird zum Effekt-Pad. Wische links/rechts für einen Filter, nach oben für Echo. Dazu EQ, Hall, Echo und Schalter für Melodien, Rhythmus und Klangteppich.</li>
         <li>Die <b>Note</b> oben wählt das Instrument für alles, was du ab jetzt malst. <b>Mandala</b> schaltet Spiegel und Mandala ein. Der kleine Pfeil über der Leiste klappt die Menüs ein.</li>
       </ul>
       <p class="small">Am schönsten mit Kopfhörern. Es gibt kein Ziel – nur dich, Farbe und Klang.</p>
@@ -125,6 +128,7 @@
   <script src="js/drums.js"></script>
   <script src="js/compose.js"></script>
   <script src="js/templates.js"></script>
+  <script src="js/perform.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

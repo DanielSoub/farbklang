@@ -437,3 +437,18 @@ body.minimized #top, body.minimized #topLeft, body.minimized #instPanel { opacit
   #tools button small { font-size: 9px !important; }
   #tools button svg, .ic-color { width: 20px; height: 20px; }
 }
+
+/* perform mode */
+#performBar { display: none; flex-direction: column; align-items: center; gap: 6px; }
+body.performing #performBar { display: flex; }
+body.performing #sub, body.performing #tools { display: none; }
+body.performing canvas { cursor: pointer; }
+.prow { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.pslider { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-style: italic; opacity: 0.85; }
+.pslider input { width: 92px; accent-color: #5e3a70; }
+@media (max-width: 620px) {
+  .pslider input { width: 60px; }
+  .prow { gap: 5px; }
+  #modeSwitch button { padding: 6px 9px; font-size: 12px; }
+}
+body.performing #dock { width: min(660px, calc(100vw - 20px)); }

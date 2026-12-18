@@ -281,6 +281,7 @@ var Z = window.Z || (window.Z = {});
     TEMPOS: [{ bpm: 60, label: "Ruhig" }, { bpm: 76, label: "Fließend" }, { bpm: 92, label: "Lebendig" }],
     tempo: 1,
     onChange: null,
+    mute: { mel: false, perc: false },  // perform mode: melodies / rhythms on or off
     STEPS: STEPS,
 
     stepDur: function () { return 60 / this.TEMPOS[this.tempo].bpm / 4; },
@@ -711,7 +712,7 @@ var Z = window.Z || (window.Z = {});
         }, Math.max(0, when * 1000));
       }
       // melodies: this section's own – or, where nothing is drawn yet, what was drawn so far, looped
-      var src = sourceFor(sec);
+      var src = this.mute.mel ? null : sourceFor(sec);
       if (src) {
         var A = src.span.A, L = src.span.E - A, lp = local;
         if (lp < A || lp >= src.span.E) lp = A + (((lp - A) % L) + L) % L;
@@ -735,7 +736,7 @@ var Z = window.Z || (window.Z = {});
           }
         }
       }
-      for (var p = 0; p < perc.length; p++) {
+      for (var p = 0; p < perc.length && !this.mute.perc; p++) {
         var pc = perc[p];
         for (var j = 0; j < pc.hits.length; j++) {
           var hit = pc.hits[j];
@@ -744,7 +745,7 @@ var Z = window.Z || (window.Z = {});
           if (hit.v >= 0.5) this.flash(pc.x, pc.y, when, pc.color, 0.9);
         }
       }
-      for (var d = 0; d < taps.length; d++) {
+      for (var d = 0; d < taps.length && !this.mute.perc; d++) {
         var tp = taps[d];
         if (tp.s !== local) continue;
         if (tp.skip) { tp.skip = false; continue; }

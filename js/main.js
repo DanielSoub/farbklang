@@ -433,6 +433,12 @@ var Z = window.Z || (window.Z = {});
     e.preventDefault();
     Z.Audio.init();
     Z.UI.closePanels();
+    if (Z.UI.mode === "perform") { // the picture is an effects pad now
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      active = { id: e.pointerId, perform: true };
+      Z.Perform.down(e.clientX, e.clientY);
+      return;
+    }
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     Z.Layers.snapshot();
     Z.Ink.color = Z.Ink.colorFor(Z.UI.inkColor);
@@ -447,6 +453,7 @@ var Z = window.Z || (window.Z = {});
   canvas.addEventListener("pointermove", function (e) {
     if (e.pointerType === "mouse") hover = { x: e.clientX, y: e.clientY };
     if (!active || e.pointerId !== active.id) return;
+    if (active.perform) { Z.Perform.move(e.clientX, e.clientY); return; }
     var list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
     if (!list.length) list = [e];
     for (var i = 0; i < list.length; i++) Tools[active.tool].move(active, list[i].clientX, list[i].clientY);
@@ -454,6 +461,7 @@ var Z = window.Z || (window.Z = {});
 
   function end(e) {
     if (!active || e.pointerId !== active.id) return;
+    if (active.perform) { Z.Perform.up(); active = null; return; }
     Tools[active.tool].up(active);
     active = null;
     document.body.classList.remove("drawing");
@@ -503,6 +511,7 @@ var Z = window.Z || (window.Z = {});
     if (active && active.tool === "circle") Tools.circle.preview(active, ctx);
     if (active) Z.Snap.draw(ctx);
     Z.FX.draw(ctx);
+    Z.Perform.draw(ctx);
     // brush preview for the mouse
     if (hover && Z.UI.tool === "color" && !active) {
       ctx.save();
