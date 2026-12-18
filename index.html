@@ -2,15 +2,106 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Team Haumea</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f0e7">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Farbklang</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <canvas id="game" width="800" height="600"></canvas>
-  <p class="hint">Arrow keys to move. <a href="https://mariofuest.github.io/krea-vibe/">All games</a></p>
+  <canvas id="c"></canvas>
 
-  <!-- Open with Live Server. Load order matters: libraries and helpers first, main.js last. -->
+  <div id="topLeft">
+    <div id="modeSwitch">
+      <button data-mode="free" class="active" title="Klang reagiert live auf jeden Strich">Frei</button>
+      <button data-mode="compose" title="Dein Bild wird zu einem Musikstück, das sich wiederholt">Komponieren</button>
+    </div>
+    <div id="label"><span id="labelDot"></span><span id="labelTxt"></span></div>
+  </div>
+
+  <div id="top">
+    <button id="bInst" title="Instrument wählen">
+      <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+    </button>
+    <button id="bSym" title="Spiegel / Mandala (M)">
+      <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.2"/></svg>
+    </button>
+    <button id="bUndo" title="Rückgängig (Strg+Z)">
+      <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+    <button id="bNew" title="Neue Leinwand">
+      <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>
+    </button>
+    <button id="bSave" title="Bild speichern">
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>
+    </button>
+    <button id="bSound" title="Klang an / aus">
+      <svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+    </button>
+    <button id="bHelp" title="Hilfe">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/></svg>
+    </button>
+  </div>
+  <div id="instPanel"></div>
+
+  <div id="dock">
+    <div id="composeBar">
+      <button id="cPlay" title="Abspielen / Pause (Leertaste)">
+        <svg class="iPause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>
+        <svg class="iPlay" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>
+      </button>
+      <div id="timeline"><div id="tlSegs"></div><div id="playhead"></div></div>
+      <button id="cTempo" class="chip" title="Tempo"></button>
+      <span id="cInfo"></span>
+    </div>
+    <div id="sub"></div>
+    <div id="tools">
+      <button data-tool="color" title="Farbe (1)"><span class="ic-color"></span><small>Farbe</small></button>
+      <button data-tool="fill" title="Ausmalen (2)">
+        <svg viewBox="0 0 24 24"><path d="M5 11l7-7 7 7-7 7z"/><path d="M5 11h14"/><path d="M20 15c0 1.5-1 2.5-1 3.3a1 1 0 0 0 2 0c0-.8-1-1.8-1-3.3z"/></svg><small>Ausmalen</small>
+      </button>
+      <button data-tool="line" title="Linie (3)">
+        <svg viewBox="0 0 24 24"><path d="M3 17c3-9 6 3 9-4s5-6 9-3"/></svg><small>Linie</small>
+      </button>
+      <button data-tool="straight" title="Gerade (4)">
+        <svg viewBox="0 0 24 24"><path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.5"/><circle cx="20" cy="5" r="1.5"/></svg><small>Gerade</small>
+      </button>
+      <button data-tool="pattern" title="Muster (5)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="6.2" r="3"/><circle cx="17.8" cy="12" r="3"/><circle cx="12" cy="17.8" r="3"/><circle cx="6.2" cy="12" r="3"/></svg><small>Muster</small>
+      </button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <div id="intro">
+    <div class="card">
+      <h1>Farbklang</h1>
+      <p class="tag">Male Farben. Zeichne Linien. Hör zu.</p>
+      <ul>
+        <li><b>Farbe</b> malt weiche Verläufe – jede Farbe hat ihre eigene Harmonie. Helles Gelb klingt licht, tiefes Violett jazzig. <b>Nass mischen</b> verwischt die Farben wie auf echter Leinwand.</li>
+        <li><b>Linie</b> spielt eine Melodie: oben hoch, unten tief. Runde Formen klingen sanft, Zacken wild. Linien und Muster gibt es in allen Farben.</li>
+        <li><b>Ausmalen</b> füllt Flächen, die von Linien umschlossen sind.</li>
+        <li><b>Gerade</b> Linien erklingen als Arpeggio, <b>Muster</b> wachsen, solange du hältst.</li>
+        <li><b>Komponieren</b> (oben links): Dein Bild wird zum Musikstück. Jede neue Farbe bringt 2 Takte, Linien und Muster werden Melodien, ausgemalte Flächen sanfte Rhythmen.</li>
+        <li>Die <b>Note</b> oben wählt das Instrument, der <b>Stern</b> schaltet Spiegel und Mandala ein.</li>
+      </ul>
+      <p class="small">Am schönsten mit Kopfhörern. Es gibt kein Ziel – nur dich, Farbe und Klang.</p>
+      <button id="start">Beginnen</button>
+      <p class="small"><a href="https://mariofuest.github.io/krea-vibe/">Alle Spiele des Workshops</a></p>
+    </div>
+  </div>
+
+  <!-- Open with Live Server. Load order matters: main.js last. -->
+  <script src="js/harmony.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/canvas.js"></script>
+  <script src="js/brushes.js"></script>
+  <script src="js/fill.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/patterns.js"></script>
+  <script src="js/compose.js"></script>
+  <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

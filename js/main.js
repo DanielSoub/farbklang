@@ -1,46 +1,325 @@
-// Minimal starting point: a square you can move with the arrow keys.
-// Replace freely. Split features into separate files under js/ as the game grows.
+// Wiring: pointer input (finger, mouse, pen) -> tools -> canvas + sound (+ composition). Plus the animation loop.
 
-var Game = window.Game || (window.Game = {});
+var Z = window.Z || (window.Z = {});
 
 (function () {
-  var canvas = document.getElementById("game");
-  var ctx = canvas.getContext("2d");
+  var canvas = document.getElementById("c");
+  Z.Layers.init(canvas);
+  Z.UI.init();
 
-  var keys = {};
-  window.addEventListener("keydown", function (e) {
-    keys[e.key] = true;
-    if (e.key.indexOf("Arrow") === 0 || e.key === " ") e.preventDefault();
+  // ripples take a readable version of the harmony colour
+  Z.Audio.onHarmony = function (h) {
+    var c = Z.PALETTE[h].hsl;
+    Z.FX.color = "hsl(" + c.h.toFixed(0) + "," + Math.max(35, c.s).toFixed(0) + "%," + Math.max(30, Math.min(55, c.l)).toFixed(0) + "%)";
+    Z.UI.showHarmony(h);
+  };
+  Z.Audio.onHarmony(0);
+
+  var active = null;       // the stroke in progress
+  var hover = null;        // mouse position (for the brush preview)
+  var anims = [];          // straight lines that draw themselves
+  var lastHarmonyChange = 0;
+
+  function composing() { return Z.Compose.on; }
+  function inst() { return Z.UI.instrument; }
+  function pan(x) { return (x / Z.Layers.W) * 1.6 - 0.8; }
+  function rippleAll(x, y, s) {
+    var pts = Z.Sym.points(x, y);
+    for (var i = 0; i < pts.length; i++) Z.FX.ripple(pts[i].x, pts[i].y, i === 0 ? (s || 1) : (s || 1) * 0.5);
+  }
+  function angleDiff(a, b) {
+    var d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return Math.abs(d);
+  }
+  // colour for the ripples of a composed track
+  function trackColor() { return Z.UI.inkColor >= 0 ? Z.PALETTE[Z.UI.inkColor].hex : undefined; }
+
+  // which harmony a line uses: coloured ink = its own colour; black ink = the colour under the pen.
+  // (in composition mode the piece decides the harmony)
+  function followHarmony(x, y) {
+    if (composing()) return;
+    var h = Z.UI.inkColor >= 0 ? Z.UI.inkColor : Z.Field.at(x, y);
+    var now = performance.now();
+    if (h >= 0 && h !== Z.Audio.harmony && now - lastHarmonyChange > 1400) {
+      lastHarmonyChange = now;
+      Z.Audio.setHarmony(h);
+    }
+  }
+
+  // a new colour adds 2 bars to the piece
+  function addSection(idx) {
+    if (composing() && Z.Compose.addSection(idx)) Z.UI.toast("+ 2 Takte " + Z.PALETTE[idx].name);
+  }
+
+  // ---------------- tools ----------------
+  var Tools = {
+    color: {
+      down: function (s, x, y) {
+        s.idx = Z.UI.color;
+        s.R = Z.ColorBrush.radius(Z.UI.colorSize);
+        s.lx = x; s.ly = y;
+        if (!composing()) Z.Audio.setHarmony(s.idx);
+        addSection(s.idx);
+        Z.Audio.setActivity(0.85);
+        Z.ColorBrush.dab(x, y, s.R, s.idx);
+        Z.Audio.bell(Z.Music.noteForY(y, Z.Layers.H, s.idx, 74, 96), { pan: pan(x), vel: 0.5 });
+        rippleAll(x, y, 1.4);
+        s.nextChime = performance.now() + 500;
+      },
+      move: function (s, x, y) {
+        var spacing = s.R * 0.13;
+        var dx = x - s.lx, dy = y - s.ly, d = Math.hypot(dx, dy);
+        while (d >= spacing) {
+          var px = s.lx, py = s.ly;
+          s.lx += dx / d * spacing; s.ly += dy / d * spacing;
+          Z.ColorBrush.dab(s.lx, s.ly, s.R, s.idx, px, py);
+          dx = x - s.lx; dy = y - s.ly; d = Math.hypot(dx, dy);
+        }
+        var now = performance.now();
+        if (now > s.nextChime) {
+          s.nextChime = now + 380 + Math.random() * 600;
+          Z.Audio.bell(Z.Music.noteForY(y, Z.Layers.H, s.idx, 74, 96), { pan: pan(x), vel: 0.3 + Math.random() * 0.3 });
+          rippleAll(x, y, 1.2);
+        }
+      },
+      up: function () { Z.Audio.setActivity(0.12); }
+    },
+
+    fill: {
+      down: function (s, x, y) {
+        var idx = Z.UI.color;
+        var res = Z.Fill.at(x, y, idx);
+        if (!res) { Z.UI.toast("Tippe in eine Fläche, nicht auf eine Linie"); return; }
+        rippleAll(x, y, 1.6);
+        Z.Audio.swell(0.6);
+        if (composing()) {
+          addSection(idx);
+          var beat = Z.Compose.fromFill(res.frac, idx, x, y);
+          Z.UI.toast("+ Rhythmus: " + beat.charAt(0).toUpperCase() + beat.slice(1));
+        } else {
+          Z.Audio.setHarmony(idx);
+          // the area "rings": a soft chord, bigger areas sound deeper
+          for (var k = 0; k < 3; k++) {
+            Z.Audio.play(inst(), Z.Music.chordTone(idx, k * 2, res.frac > 0.1 ? 0 : 1), { when: k * 0.11, vel: 0.45, pan: pan(x), dur: 1.2 });
+          }
+          Z.Audio.perc(res.frac > 0.1 ? "kick" : "frame", { vel: 0.5 });
+        }
+      },
+      move: function () {},
+      up: function () {}
+    },
+
+    line: {
+      down: function (s, x, y) {
+        Z.Ink.begin(x, y, Z.UI.lineSize);
+        s.rx = x; s.ry = y; s.angle = null; s.rough = 0.15; s.dist = 0; s.lastNote = 0;
+        s.rec = [{ x: x, y: y, c: false }]; s.daSum = 0; s.daN = 0; s.corners = 0; s.len = 0;
+        followHarmony(x, y);
+        Z.Audio.setActivity(0.35);
+        this.play(s, x, y);
+      },
+      move: function (s, x, y) {
+        Z.Ink.move(x, y);
+        // look at the line in small even steps to judge how jagged it is
+        var d = Math.hypot(x - s.rx, y - s.ry);
+        if (d < 7) return;
+        var a = Math.atan2(y - s.ry, x - s.rx);
+        var corner = false;
+        if (s.angle !== null) {
+          var da = angleDiff(a, s.angle);
+          s.rough = s.rough * 0.8 + Math.min(1, da / 1.0) * 0.2;
+          corner = da > 0.85;
+          s.daSum += Math.min(1, da); s.daN++;
+          if (corner) s.corners++;
+        }
+        s.angle = a;
+        s.dist += d; s.len += d;
+        s.rx = x; s.ry = y;
+        s.rec.push({ x: x, y: y, c: corner });
+        followHarmony(x, y);
+        Z.Audio.setTension(Math.max(0, (s.rough - 0.15) * 1.4));
+        var now = performance.now();
+        var step = 48 - s.rough * 28;
+        if ((corner && now - s.lastNote > 60) || (s.dist > step && now - s.lastNote > 85)) this.play(s, x, y);
+      },
+      play: function (s, x, y) {
+        s.dist = 0;
+        s.lastNote = performance.now();
+        var m = Z.Music.noteForY(y, Z.Layers.H, Z.Audio.harmony);
+        var o = { rough: s.rough, pan: pan(x), vel: 0.55 + s.rough * 0.2, dur: 0.2 + (1 - s.rough) * 0.6 };
+        Z.Audio.play(inst(), m, o);
+        // very jagged lines may add a crunchy neighbour note
+        if (s.rough > 0.6 && Math.random() < 0.3) Z.Audio.play(inst(), m + (Math.random() < 0.5 ? 1 : -1), { rough: s.rough, pan: o.pan, vel: 0.3, dur: 0.2 });
+        rippleAll(x, y, 0.6 + (1 - s.rough) * 0.6);
+      },
+      up: function (s) {
+        Z.Audio.setActivity(0.12);
+        Z.Audio.setTension(0);
+        if (!composing()) return;
+        // how jagged was the whole line? (average bend + corners per 100px)
+        var avg = s.daN ? s.daSum / s.daN : 0;
+        var per100 = s.corners / Math.max(1, s.len / 100);
+        var rough = Math.max(0, Math.min(1, Math.max(avg * 1.5, per100 / 2.5)));
+        Z.Compose.fromLine(s.rec, rough, inst(), trackColor());
+        Z.UI.toast(rough > 0.42 ? "+ Stakkato-Melodie" : "+ Melodie");
+      }
+    },
+
+    straight: {
+      down: function (s, x, y) { s.ax = x; s.ay = y; s.bx = x; s.by = y; },
+      move: function (s, x, y) { s.bx = x; s.by = y; },
+      up: function (s) {
+        var len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+        if (len < 6) return;
+        var n = Math.max(2, Math.min(16, Math.round(len / 40)));
+        anims.push({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, p: 0, drawn: 0, n: n, played: 0, dur: n * 0.085,
+          size: Z.UI.lineSize, color: Z.Ink.color, inst: inst() });
+        if (composing()) {
+          Z.Compose.fromStraight(s.ax, s.ay, s.bx, s.by, inst(), trackColor());
+          Z.UI.toast("+ Arpeggio");
+        }
+      },
+      preview: function (s, ctx) {
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = "rgba(29,26,36,0.45)";
+        ctx.lineWidth = 1.2;
+        var pa = Z.Sym.points(s.ax, s.ay), pb = Z.Sym.points(s.bx, s.by);
+        for (var i = 0; i < pa.length; i++) {
+          ctx.globalAlpha = i === 0 ? 1 : 0.4;
+          ctx.beginPath(); ctx.moveTo(pa[i].x, pa[i].y); ctx.lineTo(pb[i].x, pb[i].y); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    },
+
+    pattern: {
+      down: function (s, x, y) {
+        followHarmony(x, y);
+        Z.Audio.setActivity(0.3);
+        Z.Patterns.down(x, y, Z.UI.pattern);
+      },
+      move: function (s, x, y) { followHarmony(x, y); Z.Patterns.move(x, y); },
+      up: function () {
+        var sum = Z.Patterns.up();
+        Z.Audio.setActivity(0.12);
+        if (composing() && sum && sum.items.length) {
+          Z.Compose.fromPattern(sum, inst(), trackColor());
+          var names = { perlen: "Ostinato", boegen: "Wellen-Melodie", spirale: "Chromatischer Lauf", bluete: "Akkord-Arpeggio", ringe: "Tiefe Pulse" };
+          Z.UI.toast("+ " + names[sum.kind]);
+        }
+      }
+    }
+  };
+
+  function updateAnims(dt) {
+    for (var i = anims.length - 1; i >= 0; i--) {
+      var a = anims[i];
+      a.p = Math.min(1, a.p + dt / a.dur);
+      var x0 = a.ax + (a.bx - a.ax) * a.drawn, y0 = a.ay + (a.by - a.ay) * a.drawn;
+      var x1 = a.ax + (a.bx - a.ax) * a.p, y1 = a.ay + (a.by - a.ay) * a.p;
+      var keep = Z.Ink.color;
+      Z.Ink.color = a.color;
+      Z.Ink.line(x0, y0, x1, y1, a.size);
+      Z.Ink.color = keep;
+      a.drawn = a.p;
+      // play the notes as the line passes them: an arpeggio along the line
+      while (a.played < a.n && a.p >= a.played / (a.n - 1) - 0.001) {
+        var t = a.played / (a.n - 1);
+        var nx = a.ax + (a.bx - a.ax) * t, ny = a.ay + (a.by - a.ay) * t;
+        Z.Audio.play(a.inst, Z.Music.noteForY(ny, Z.Layers.H, Z.Audio.harmony), { rough: 0.3, pan: pan(nx), vel: 0.5, dur: 0.3 });
+        rippleAll(nx, ny, 0.8);
+        a.played++;
+      }
+      if (a.p >= 1) anims.splice(i, 1);
+    }
+  }
+
+  // ---------------- pointer input ----------------
+  canvas.addEventListener("pointerdown", function (e) {
+    if (active) return;
+    e.preventDefault();
+    Z.Audio.init();
+    Z.UI.closePanels();
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    Z.Layers.snapshot();
+    Z.Ink.color = Z.Ink.colorFor(Z.UI.inkColor);
+    active = { id: e.pointerId, tool: Z.UI.tool };
+    Tools[active.tool].down(active, e.clientX, e.clientY);
+    document.body.classList.add("drawing");
   });
-  window.addEventListener("keyup", function (e) { keys[e.key] = false; });
 
-  var player = { x: 380, y: 280, size: 40, speed: 240 };
+  canvas.addEventListener("pointermove", function (e) {
+    if (e.pointerType === "mouse") hover = { x: e.clientX, y: e.clientY };
+    if (!active || e.pointerId !== active.id) return;
+    var list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    if (!list.length) list = [e];
+    for (var i = 0; i < list.length; i++) Tools[active.tool].move(active, list[i].clientX, list[i].clientY);
+  });
 
-  function update(dt) {
-    if (keys.ArrowLeft) player.x -= player.speed * dt;
-    if (keys.ArrowRight) player.x += player.speed * dt;
-    if (keys.ArrowUp) player.y -= player.speed * dt;
-    if (keys.ArrowDown) player.y += player.speed * dt;
-    player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
-    player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+  function end(e) {
+    if (!active || e.pointerId !== active.id) return;
+    Tools[active.tool].up(active);
+    active = null;
+    document.body.classList.remove("drawing");
   }
+  canvas.addEventListener("pointerup", end);
+  canvas.addEventListener("pointercancel", end);
+  canvas.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") hover = null; });
+  // no scrolling / zooming / context menu on the canvas
+  canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 
-  function draw() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#6c8cff";
-    ctx.fillRect(player.x, player.y, player.size, player.size);
-    ctx.fillStyle = "#888";
-    ctx.font = "20px system-ui, sans-serif";
-    ctx.fillText("Your game starts here", 20, 36);
-  }
-
+  // ---------------- loop ----------------
   var last = performance.now();
-  function loop(now) {
-    var dt = Math.min((now - last) / 1000, 0.05);
+  function frame(now) {
+    var dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    update(dt);
-    draw();
-    requestAnimationFrame(loop);
+
+    Z.ColorBrush.update(dt);
+    Z.Fill.update(dt);
+    Z.Patterns.update(dt);
+    updateAnims(dt);
+    Z.FX.update(dt);
+    if (Z.Compose.on) Z.UI.updatePlayhead(Z.Compose.position());
+
+    var L = Z.Layers, ctx = L.ctx;
+    var hc = Z.PALETTE[Z.Audio.harmony].hsl;
+    var tint = "hsla(" + hc.h.toFixed(0) + "," + Math.min(60, hc.s).toFixed(0) + "%," + Math.min(40, hc.l).toFixed(0) + "%,0.22)";
+    L.composeTo(ctx, L.main.width, L.main.height, tint);
+
+    ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+    // faint guide for mirror / mandala mode
+    if (Z.Sym.mode > 0) {
+      var s = Z.SYM_MODES[Z.Sym.mode], cx = L.W / 2, cy = L.H / 2, R = Math.hypot(L.W, L.H);
+      ctx.save();
+      ctx.strokeStyle = "rgba(29,26,36,0.07)";
+      ctx.lineWidth = 1;
+      var lines = s.n === 1 ? 1 : s.n * 2;
+      for (var i = 0; i < lines; i++) {
+        var a = s.n === 1 ? Math.PI / 2 : (i / lines) * Math.PI * 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+        if (s.n === 1) ctx.lineTo(cx - Math.cos(a) * R, cy - Math.sin(a) * R);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (active && active.tool === "straight") Tools.straight.preview(active, ctx);
+    Z.FX.draw(ctx);
+    // brush preview for the mouse
+    if (hover && Z.UI.tool === "color" && !active) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(29,26,36,0.18)";
+      ctx.setLineDash([3, 5]);
+      ctx.beginPath();
+      ctx.arc(hover.x, hover.y, Z.ColorBrush.radius(Z.UI.colorSize) * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    requestAnimationFrame(frame);
   }
-  requestAnimationFrame(loop);
+  requestAnimationFrame(frame);
 })();

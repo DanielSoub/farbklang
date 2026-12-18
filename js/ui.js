@@ -1,0 +1,308 @@
+// Interface: tool dock, colour + ink swatches, pattern choices, instrument panel,
+// free / compose mode switch, composition timeline, harmony label, toasts.
+
+var Z = window.Z || (window.Z = {});
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var toastTimer = null;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  }
+
+  var UI = {
+    tool: "color",
+    color: 1,        // paint colour (also used for filling)
+    inkColor: -1,    // -1 = black ink, else palette index
+    colorSize: 1,
+    lineSize: 1,
+    pattern: "bluete",
+    instrument: "glas",
+    mode: "free",
+
+    init: function () {
+      var self = this;
+      var tools = document.querySelectorAll("#tools button");
+      for (var i = 0; i < tools.length; i++) {
+        tools[i].addEventListener("click", function () { self.setTool(this.getAttribute("data-tool")); });
+      }
+      $("bSym").addEventListener("click", function () { self.cycleSym(); });
+      $("bUndo").addEventListener("click", function () { self.undo(); });
+      $("bNew").addEventListener("click", function () { self.newCanvas(); });
+      $("bSave").addEventListener("click", function () { self.save(); });
+      $("bSound").addEventListener("click", function () {
+        Z.Audio.setMuted(!Z.Audio.isMuted());
+        this.classList.toggle("off", Z.Audio.isMuted());
+        self.toast(Z.Audio.isMuted() ? "Klang aus" : "Klang an");
+      });
+      $("bInst").addEventListener("click", function (e) {
+        e.stopPropagation();
+        $("instPanel").classList.toggle("open");
+      });
+      $("bHelp").addEventListener("click", function () { $("intro").classList.remove("hidden"); });
+      $("start").addEventListener("click", function () {
+        Z.Audio.init();
+        $("intro").classList.add("hidden");
+      });
+
+      // free / compose
+      var modes = document.querySelectorAll("#modeSwitch button");
+      for (var m = 0; m < modes.length; m++) {
+        modes[m].addEventListener("click", function () { self.setMode(this.getAttribute("data-mode")); });
+      }
+      $("cPlay").addEventListener("click", function () { self.togglePlay(); });
+      $("cTempo").addEventListener("click", function () {
+        var C = Z.Compose;
+        C.tempo = (C.tempo + 1) % C.TEMPOS.length;
+        self.renderCompose();
+      });
+      Z.Compose.onChange = function () { self.renderCompose(); };
+
+      this.buildInstruments();
+
+      window.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") { e.preventDefault(); self.undo(); return; }
+        if (e.code === "Digit1") self.setTool("color");
+        if (e.code === "Digit2") self.setTool("fill");
+        if (e.code === "Digit3") self.setTool("line");
+        if (e.code === "Digit4") self.setTool("straight");
+        if (e.code === "Digit5") self.setTool("pattern");
+        if (e.code === "KeyM") self.cycleSym();
+        if (e.code === "Space" && self.mode === "compose") { e.preventDefault(); self.togglePlay(); }
+      });
+
+      this.setTool("color");
+      this.renderCompose();
+    },
+
+    closePanels: function () { $("instPanel").classList.remove("open"); },
+
+    setTool: function (t) {
+      this.tool = t;
+      var tools = document.querySelectorAll("#tools button");
+      for (var i = 0; i < tools.length; i++) tools[i].classList.toggle("active", tools[i].getAttribute("data-tool") === t);
+      this.buildSub();
+    },
+
+    buildSub: function () {
+      var self = this, sub = $("sub");
+      sub.innerHTML = "";
+      var t = this.tool;
+
+      if (t === "color" || t === "fill") {
+        this.paintSwatches(sub);
+        if (t === "color") this.sizeDots(sub, "colorSize", [10, 15, 21]);
+        sub.appendChild(el("div", "break"));
+        if (t === "fill") sub.appendChild(el("span", "hint", "Tippe in eine Fläche, die von Linien umschlossen ist"));
+        if (t === "color") {
+          var wet = el("button", "chip" + (Z.ColorBrush.wet ? " active" : ""), "Nass mischen");
+          wet.title = "Die Farbe nimmt die Farben darunter mit, wie auf einer echten Leinwand";
+          wet.addEventListener("click", function () {
+            Z.ColorBrush.wet = !Z.ColorBrush.wet;
+            self.toast(Z.ColorBrush.wet ? "Nass: Farben vermischen sich beim Malen" : "Trocken: Farben legen sich übereinander");
+            self.buildSub();
+          });
+          sub.appendChild(wet);
+        }
+        var run = el("button", "chip", "Verlaufen lassen");
+        run.title = "Alle Farben fließen ein wenig ineinander";
+        run.addEventListener("click", function () {
+          Z.Audio.init();
+          Z.Layers.snapshot();
+          Z.ColorBrush.runAll();
+          Z.Audio.swell(0.7);
+          self.toast("Die Farben fließen ineinander …");
+        });
+        sub.appendChild(run);
+      } else {
+        if (t === "pattern") {
+          Z.Patterns.kinds.forEach(function (k) {
+            var b = el("button", "chip" + (k.id === self.pattern ? " active" : ""), k.label);
+            b.addEventListener("click", function () { self.pattern = k.id; self.buildSub(); });
+            sub.appendChild(b);
+          });
+          sub.appendChild(el("div", "break"));
+        }
+        this.inkSwatches(sub);
+        this.sizeDots(sub, "lineSize", [4, 7, 11]);
+      }
+    },
+
+    swatch: function (bg, active, title, onClick) {
+      var b = el("button", "swatch" + (active ? " active" : ""));
+      b.style.background = bg;
+      b.title = title;
+      b.addEventListener("click", onClick);
+      return b;
+    },
+
+    paintSwatches: function (sub) {
+      var self = this;
+      Z.PALETTE.forEach(function (p, i) {
+        sub.appendChild(self.swatch("radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), " + p.hex + " 60%)",
+          i === self.color, p.name + " · " + p.mode, function () {
+            self.color = i;
+            Z.Audio.init();
+            if (self.mode === "free") Z.Audio.setHarmony(i);
+            // tiny preview of the harmony
+            for (var k = 0; k < 3; k++) Z.Audio.bell(Z.Music.chordTone(i, k + 1, 2), { when: k * 0.12, vel: 0.35, pan: (k - 1) * 0.4 });
+            self.buildSub();
+          }));
+      });
+    },
+
+    inkSwatches: function (sub) {
+      var self = this;
+      sub.appendChild(this.swatch("radial-gradient(circle at 35% 30%, #5a5560, " + Z.INK + " 60%)", this.inkColor < 0,
+        "Tusche (schwarz) · Harmonie kommt von der Farbe darunter", function () { self.inkColor = -1; self.buildSub(); }));
+      Z.PALETTE.forEach(function (p, i) {
+        var b = self.swatch("radial-gradient(circle at 35% 30%, rgba(255,255,255,0.4), " + Z.Ink.colorFor(i) + " 60%)",
+          i === self.inkColor, p.name + " · " + p.mode, function () {
+            self.inkColor = i;
+            Z.Audio.init();
+            Z.Audio.play(self.instrument, Z.Music.chordTone(i, 2, 1), { vel: 0.4, dur: 0.6 });
+            self.buildSub();
+          });
+        b.classList.add("ink");
+        sub.appendChild(b);
+      });
+    },
+
+    sizeDots: function (sub, key, sizes) {
+      var self = this;
+      sub.appendChild(el("span", "sep"));
+      sizes.forEach(function (s, i) {
+        var b = el("button", "size" + (self[key] === i ? " active" : ""));
+        b.title = ["fein", "mittel", "groß"][i];
+        var dot = el("span");
+        dot.style.width = dot.style.height = s + "px";
+        b.appendChild(dot);
+        b.addEventListener("click", function () { self[key] = i; self.buildSub(); });
+        sub.appendChild(b);
+      });
+    },
+
+    buildInstruments: function () {
+      var self = this, panel = $("instPanel");
+      panel.innerHTML = "";
+      panel.appendChild(el("div", "panelTitle", "Instrument für Linien & Muster"));
+      Z.INSTRUMENTS.forEach(function (ins) {
+        var b = el("button", "inst" + (ins.id === self.instrument ? " active" : ""));
+        b.appendChild(el("b", null, ins.label));
+        b.appendChild(el("span", null, ins.desc));
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          self.instrument = ins.id;
+          Z.Audio.init();
+          var h = Z.Audio.harmony;
+          for (var k = 0; k < 4; k++) Z.Audio.play(ins.id, Z.Music.chordTone(h, k, ins.id === "gong" ? 0 : 1), { when: k * 0.18, vel: 0.5, dur: 0.5 });
+          self.buildInstruments();
+          self.toast("Instrument: " + ins.label);
+        });
+        panel.appendChild(b);
+      });
+    },
+
+    // ---------- free / compose ----------
+    setMode: function (m) {
+      Z.Audio.init();
+      this.mode = m;
+      var modes = document.querySelectorAll("#modeSwitch button");
+      for (var i = 0; i < modes.length; i++) modes[i].classList.toggle("active", modes[i].getAttribute("data-mode") === m);
+      document.body.classList.toggle("composing", m === "compose");
+      Z.Compose.setOn(m === "compose");
+      if (m === "compose") this.toast("Neue Farbe = 2 Takte · Linien & Muster = Melodien · Ausmalen = Rhythmus", 4200);
+      else this.toast("Freies Spiel");
+    },
+
+    togglePlay: function () {
+      Z.Compose.setPlaying(!Z.Compose.playing);
+    },
+
+    renderCompose: function () {
+      var C = Z.Compose, tl = $("timeline");
+      $("cPlay").classList.toggle("paused", !C.playing);
+      $("cTempo").textContent = C.TEMPOS[C.tempo].label;
+      var secs = C.sections();
+      var bar = $("tlSegs");
+      bar.innerHTML = "";
+      if (!secs.length) {
+        var e = el("div", "seg empty", "Male eine Farbe …");
+        bar.appendChild(e);
+      }
+      secs.forEach(function (s) {
+        var d = el("div", "seg");
+        d.style.background = Z.PALETTE[s.h].hex;
+        d.title = Z.PALETTE[s.h].name + " · 2 Takte";
+        bar.appendChild(d);
+      });
+      var c = C.counts();
+      $("cInfo").textContent = c.melodies + " ♪ · " + c.rhythms + " ◦";
+      $("cInfo").title = c.melodies + " Melodien, " + c.rhythms + " Rhythmen";
+      tl.classList.toggle("has", secs.length > 0);
+    },
+
+    updatePlayhead: function (f) {
+      $("playhead").style.left = (f * 100).toFixed(2) + "%";
+    },
+
+    // ---------- other buttons ----------
+    cycleSym: function () {
+      Z.Sym.mode = (Z.Sym.mode + 1) % Z.SYM_MODES.length;
+      $("bSym").classList.toggle("on", Z.Sym.mode > 0);
+      this.toast(Z.SYM_MODES[Z.Sym.mode].label);
+    },
+
+    undo: function () {
+      if (Z.Layers.undo()) this.toast("Rückgängig");
+    },
+
+    newCanvas: function () {
+      Z.Layers.clear();
+      Z.ColorBrush.clearPending();
+      Z.FX.reset();
+      if (this.mode === "free") Z.Audio.setHarmony(0);
+      this.toast("Neue Leinwand · Rückgängig holt das Bild zurück");
+    },
+
+    save: function () {
+      var a = document.createElement("a");
+      a.href = Z.Layers.exportPNG();
+      a.download = "farbklang.png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      this.toast("Bild gespeichert");
+    },
+
+    showHarmony: function (h) {
+      var p = Z.PALETTE[h];
+      $("labelDot").style.background = p.hex;
+      $("labelTxt").textContent = p.name + " · " + p.mode;
+      var e = $("label");
+      e.classList.remove("pulse");
+      void e.offsetWidth; // restart the CSS animation
+      e.classList.add("pulse");
+    },
+
+    toast: function (msg, ms) {
+      var t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.remove("show"); }, ms || 1600);
+    }
+  };
+
+  // clicking anywhere else closes the instrument panel
+  document.addEventListener("click", function (e) {
+    var p = document.getElementById("instPanel");
+    if (p && !p.contains(e.target)) p.classList.remove("open");
+  });
+
+  Z.UI = UI;
+})();
