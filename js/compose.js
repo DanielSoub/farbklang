@@ -163,12 +163,12 @@ var Z = window.Z || (window.Z = {});
   // The game gently shapes every melody while it plays, so even a wild picture sounds calm
   // (ideas from relaxing / meditation / downtempo music: consonance, simple predictable
   // melodies, small steps, phrases that come home, a thin texture in the middle register):
-  // - on the beat, notes land on tones of the chord
-  // - no jumps bigger than a fifth (it moves an octave closer instead)
+  // - on the main beats, notes land on tones of the chord (in between, the drawing decides)
+  // - no jumps bigger than a major sixth (octave leaps are kept)
   // - the last note of a melody comes home to the root or the fifth
-  // - two notes at the same time never rub (no half- or whole-tone clashes)
-  // - at most 4 melody notes at the same moment
-  var MAX_VOICES_AT_ONCE = 4;
+  // - two notes at the same time never rub by a half tone
+  // - at most 5 melody notes at the same moment
+  var MAX_VOICES_AT_ONCE = 5;
   function chordTonesOf(h) {
     var pcs = Z.PALETTE[h].chord.map(function (c) { return ((c % 12) + 12) % 12; }), out = [];
     for (var m = 48; m <= 96; m++) if (pcs.indexOf(((m - Z.ROOT) % 12 + 12) % 12) >= 0) out.push(m);
@@ -190,7 +190,7 @@ var Z = window.Z || (window.Z = {});
     return best;
   }
   function clashes(m, used) {
-    for (var i = 0; i < used.length; i++) { var iv = Math.abs(m - used[i]) % 12; if (iv === 1 || iv === 2 || iv === 10 || iv === 11) return true; }
+    for (var i = 0; i < used.length; i++) { var iv = Math.abs(m - used[i]) % 12; if (iv === 1 || iv === 11) return true; } // only half-tone rubbing
     return false;
   }
   // returns the note to play, or null (left out so it doesn't get crowded or rub)
@@ -201,13 +201,13 @@ var Z = window.Z || (window.Z = {});
     tr._h = h;
     var ct = chordTonesOf(h);
     if (e.end) m = nearest(homeTonesOf(h), m);                       // phrase comes home
-    else if (rel % 4 === 0 && e.k !== "semi" && !e.deg) m = nearest(ct, m); // strong beat: a chord tone
-    if (tr._last !== null && !e.deg) {                                  // no big jumps
-      while (m - tr._last > 7 && m - 12 >= 50) m -= 12;
-      while (tr._last - m > 7 && m + 12 <= 90) m += 12;
+    else if (rel % 8 === 0 && e.k !== "semi" && !e.deg) m = nearest(ct, m); // main beats: a chord tone (in between: your line decides)
+    if (tr._last !== null && !e.deg && Math.abs(m - tr._last) !== 12) { // no wild jumps (octaves are fine)
+      while (m - tr._last > 9 && m - 12 >= 50) m -= 12;
+      while (tr._last - m > 9 && m + 12 <= 90) m += 12;
     }
     if (clashes(m, used)) {                                             // never rub against another voice
-      var alt = nearest(ct, m, function (c) { return clashes(c, used) || Math.abs(c - m) > 5; });
+      var alt = nearest(ct, m, function (c) { return clashes(c, used) || Math.abs(c - m) > 5; }); // nearest chord tone that fits
       if (alt === null) return null;
       m = alt;
     }
@@ -258,7 +258,7 @@ var Z = window.Z || (window.Z = {});
     var m;
     if (e.k === "semi") m = Z.Music.noteForT(e.t, h, 57, 81) + e.semi;
     else if (e.k === "chord") m = Z.Music.chordTone(h, e.n, e.o);
-    else m = Z.Music.noteForT(e.t, h, 60, 84, e.lv); // middle register: calmer than very high / very low
+    else m = Z.Music.noteForT(e.t, h, 57, 86, e.lv); // mostly middle register, with some room
     if (e.deg) m = Z.Music.step(h, m, e.deg); // second voice: a third above / below, in the scale
     return m;
   }

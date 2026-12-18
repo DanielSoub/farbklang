@@ -394,6 +394,94 @@ var Z = window.Z || (window.Z = {});
     voice(first);
   };
 
+  // ---------------- sampled instruments ----------------
+  // Real recorded notes (FluidR3_GM SoundFont by Frank Wen, CC BY 3.0) in assets/instruments/,
+  // made smoother: soft fade-in, gently filtered highs, more room, doubled voices for strings and
+  // e-piano, natural fade-out. Until the files are loaded (or offline), the synth versions play.
+  var SAMPLE_NOTES = ["C3", "Eb3", "Gb3", "A3", "C4", "Eb4", "Gb4", "A4", "C5", "Eb5", "Gb5", "A5", "C6"];
+  var SAMPLED = {
+    glas:      { dir: "vibraphone", lp: 5200, attack: 0.008, rel: 1.4, gain: 0.95, rev: 0.75, dly: 0.3 },
+    klavier:   { dir: "klavier",    lp: 3600, attack: 0.005, rel: 0.6, damper: true, gain: 1.0, rev: 0.6, dly: 0.12 },
+    epiano:    { dir: "epiano",     lp: 3000, attack: 0.006, rel: 0.9, damper: true, gain: 1.05, rev: 0.65, dly: 0.25, chorus: 6 },
+    harfe:     { dir: "harfe",      lp: 4600, attack: 0.004, rel: 1.6, gain: 1.05, rev: 0.8, dly: 0.2 },
+    streicher: { dir: "streicher",  lp: 2900, attack: 0.2, rel: 1.0, sustain: true, gain: 0.9, rev: 0.9, dly: 0.1, chorus: 7 },
+    floete:    { dir: "floete",     lp: 4200, attack: 0.07, rel: 0.45, sustain: true, gain: 0.85, rev: 0.8, dly: 0.3 },
+    kalimba:   { dir: "kalimba",    lp: 5200, attack: 0.003, rel: 1.0, gain: 1.15, rev: 0.6, dly: 0.3 },
+    glocken:   { dir: "celesta",    lp: 6000, attack: 0.004, rel: 1.6, gain: 0.95, rev: 0.9, dly: 0.35 },
+    handpan:   { dir: "handpan",    lp: 1700, attack: 0.014, rel: 1.8, gain: 1.15, rev: 0.8, dly: 0.2 }
+  };
+  var buffers = {}; // id -> { midi: AudioBuffer }
+
+  function noteMidi(n) {
+    var map = { C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, Gb: 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11 };
+    var mm = n.match(/^([A-G]b?)(\d)$/);
+    return 12 * (+mm[2] + 1) + map[mm[1]]; // C4 = 60
+  }
+
+  function loadInstrument(id) {
+    var cfg = SAMPLED[id];
+    if (!cfg || buffers[id] || !window.fetch) return Promise.resolve();
+    var bufs = buffers[id] = {};
+    return Promise.all(SAMPLE_NOTES.map(function (n) {
+      return fetch("assets/instruments/" + cfg.dir + "/" + n + ".mp3")
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+        .then(function (data) {
+          return new Promise(function (ok, bad) { ac.decodeAudioData(data, ok, bad); });
+        })
+        .then(function (buf) { bufs[noteMidi(n)] = buf; })
+        .then(null, function () {});
+    }));
+  }
+  // the chosen instrument first, then all the others
+  function loadAll(first) {
+    var ids = Object.keys(SAMPLED);
+    ids.sort(function (a, b) { return (a === first ? -1 : 0) - (b === first ? -1 : 0); });
+    var chain = Promise.resolve();
+    ids.forEach(function (id) { chain = chain.then(function () { return loadInstrument(id); }); });
+  }
+  function sampleReady(id) {
+    var b = buffers[id];
+    return b && Object.keys(b).length >= 6;
+  }
+
+  function playSample(id, m, o) {
+    var cfg = SAMPLED[id], bufs = buffers[id];
+    var best = null, bd = 1e9;
+    for (var k in bufs) { var d = Math.abs(m - k); if (d < bd) { bd = d; best = +k; } }
+    var buf = bufs[best], rate = Math.pow(2, (m - best) / 12);
+    var t = o.t, v = o.vel, r = o.rough;
+    var out = route(o.pan, cfg.rev, cfg.dly);
+    var lp = filter("lowpass", Math.min(12000, cfg.lp * (0.75 + v * 0.45 + r * 0.6)), 0.5, out);
+    var env = gain(0, lp);
+    var lvl = Math.pow(v, 1.15) * 0.62 * cfg.gain;
+    var len = buf.duration / rate, stop = t + len;
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(lvl, t + cfg.attack);
+    if (cfg.sustain) {
+      var hold = o.dur || (0.5 + (1 - r) * 1.0);
+      env.gain.setTargetAtTime(0, t + cfg.attack + hold, cfg.rel / 3);
+      stop = Math.min(stop, t + cfg.attack + hold + cfg.rel * 2);
+    } else if (cfg.damper && o.dur) {
+      env.gain.setTargetAtTime(0, t + o.dur + 0.35, cfg.rel / 3);
+      stop = Math.min(stop, t + o.dur + 0.35 + cfg.rel * 2);
+    } else {
+      env.gain.setTargetAtTime(0, t + Math.min(len * 0.7, 0.4 + (1 - r) * 2.5), cfg.rel / 2);
+    }
+    if (r > 0.5) env.gain.setTargetAtTime(0, t + 0.12 + (1 - r) * 0.4, 0.12); // jagged = short and plucky
+    var dets = cfg.chorus ? [-cfg.chorus, cfg.chorus] : [0], first = null;
+    for (var i = 0; i < dets.length; i++) {
+      var src = ac.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      if (src.detune) src.detune.value = dets[i];
+      src.connect(gain(dets.length > 1 ? 0.62 : 1, env));
+      src.start(t);
+      src.stop(stop + 0.05);
+      if (!first) first = src;
+    }
+    voice(first);
+  }
+
   // ---------------- percussion (soft) ----------------
   var PERC = {
     // tiny finger cymbal: high, shimmering, very quiet
@@ -470,13 +558,15 @@ var Z = window.Z || (window.Z = {});
   };
 
   Z.INSTRUMENTS = [
-    { id: "glas", label: "Glas", desc: "klar und schwebend" },
-    { id: "klavier", label: "Klavier", desc: "weich, wie mit Filz" },
+    { id: "glas", label: "Vibraphon", desc: "weich schimmernd" },
+    { id: "klavier", label: "Klavier", desc: "warm und klar" },
+    { id: "epiano", label: "E-Piano", desc: "samtig, wie ein Rhodes" },
+    { id: "harfe", label: "Harfe", desc: "zart gezupft" },
     { id: "streicher", label: "Streicher", desc: "warm und getragen" },
     { id: "floete", label: "Flöte", desc: "luftig und sanft" },
     { id: "kalimba", label: "Kalimba", desc: "gezupft, verspielt" },
-    { id: "glocken", label: "Glocken", desc: "gläserne Klänge" },
-    { id: "handpan", label: "Handpan", desc: "rund und warm, wie Stahl" },
+    { id: "glocken", label: "Celesta", desc: "zarte Glöckchen" },
+    { id: "handpan", label: "Handpan", desc: "rund, wie Stahl" },
     { id: "gong", label: "Gong", desc: "tief und meditativ" }
   ];
 
@@ -556,6 +646,7 @@ var Z = window.Z || (window.Z = {});
 
       current = -1;
       this.setHarmony(this.harmony, true);
+      loadAll(Z.UI ? Z.UI.instrument : "glas");
     },
 
     now: function () { return ac ? ac.currentTime : 0; },
@@ -598,6 +689,14 @@ var Z = window.Z || (window.Z = {});
     play: function (inst, m, o) {
       if (busy()) return;
       o = o || {};
+      var opts = {
+        t: ac.currentTime + Math.max(0, o.when || 0),
+        dur: o.dur || 0,
+        vel: o.vel === undefined ? 0.6 : o.vel,
+        pan: o.pan || 0,
+        rough: Math.max(0, Math.min(1, o.rough || 0))
+      };
+      if (sampleReady(inst)) { playSample(inst, m, opts); return; }
       var fn = INST[inst] || INST.glas;
       fn(m, {
         t: ac.currentTime + Math.max(0, o.when || 0),
@@ -634,6 +733,9 @@ var Z = window.Z || (window.Z = {});
       g.gain.linearRampToValueAtTime((vel || 0.5) * 0.12, t + 0.6);
       g.gain.linearRampToValueAtTime(0, t + 2.2);
     },
+
+    // which instruments are loaded as real recordings (id -> number of notes)
+    samplesLoaded: function () { var o = {}; for (var k in buffers) o[k] = Object.keys(buffers[k]).length; return o; },
 
     // ---------- perform mode effects ----------
     // EQ in dB (-12 … +12)
