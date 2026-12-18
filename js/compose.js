@@ -159,6 +159,62 @@ var Z = window.Z || (window.Z = {});
     return null;
   }
 
+  // ---------- harmony guide ----------
+  // The game gently shapes every melody while it plays, so even a wild picture sounds calm
+  // (ideas from relaxing / meditation / downtempo music: consonance, simple predictable
+  // melodies, small steps, phrases that come home, a thin texture in the middle register):
+  // - on the beat, notes land on tones of the chord
+  // - no jumps bigger than a fifth (it moves an octave closer instead)
+  // - the last note of a melody comes home to the root or the fifth
+  // - two notes at the same time never rub (no half- or whole-tone clashes)
+  // - at most 4 melody notes at the same moment
+  var MAX_VOICES_AT_ONCE = 4;
+  function chordTonesOf(h) {
+    var pcs = Z.PALETTE[h].chord.map(function (c) { return ((c % 12) + 12) % 12; }), out = [];
+    for (var m = 48; m <= 96; m++) if (pcs.indexOf(((m - Z.ROOT) % 12 + 12) % 12) >= 0) out.push(m);
+    return out;
+  }
+  function homeTonesOf(h) {
+    var ch = Z.PALETTE[h].chord, fifth = ch.indexOf(7) >= 0 || ch.indexOf(19) >= 0;
+    var out = [];
+    for (var m = 48; m <= 96; m++) { var pc = ((m - Z.ROOT) % 12 + 12) % 12; if (pc === 0 || (fifth && pc === 7)) out.push(m); }
+    return out;
+  }
+  function nearest(list, m, avoid) {
+    var best = null, bd = 1e9;
+    for (var i = 0; i < list.length; i++) {
+      if (avoid && avoid(list[i])) continue;
+      var d = Math.abs(list[i] - m);
+      if (d < bd) { bd = d; best = list[i]; }
+    }
+    return best;
+  }
+  function clashes(m, used) {
+    for (var i = 0; i < used.length; i++) { var iv = Math.abs(m - used[i]) % 12; if (iv === 1 || iv === 2 || iv === 10 || iv === 11) return true; }
+    return false;
+  }
+  // returns the note to play, or null (left out so it doesn't get crowded or rub)
+  function guide(tr, e, rel, h, used) {
+    if (used.length >= MAX_VOICES_AT_ONCE) return null;
+    var m = pitch(e, h);
+    if (rel === 0 || tr._h !== h) tr._last = null;
+    tr._h = h;
+    var ct = chordTonesOf(h);
+    if (e.end) m = nearest(homeTonesOf(h), m);                       // phrase comes home
+    else if (rel % 4 === 0 && e.k !== "semi" && !e.deg) m = nearest(ct, m); // strong beat: a chord tone
+    if (tr._last !== null && !e.deg) {                                  // no big jumps
+      while (m - tr._last > 7 && m - 12 >= 50) m -= 12;
+      while (tr._last - m > 7 && m + 12 <= 90) m += 12;
+    }
+    if (clashes(m, used)) {                                             // never rub against another voice
+      var alt = nearest(ct, m, function (c) { return clashes(c, used) || Math.abs(c - m) > 5; });
+      if (alt === null) return null;
+      m = alt;
+    }
+    tr._last = m;
+    return m;
+  }
+
   function avgY(evs) { var s = 0; evs.forEach(function (e) { s += e.y; }); return evs.length ? s / evs.length : 0; }
   function copyEv(e) { var c = {}; for (var k in e) c[k] = e[k]; return c; }
 
@@ -166,7 +222,7 @@ var Z = window.Z || (window.Z = {});
     var m;
     if (e.k === "semi") m = Z.Music.noteForT(e.t, h, 57, 81) + e.semi;
     else if (e.k === "chord") m = Z.Music.chordTone(h, e.n, e.o);
-    else m = Z.Music.noteForT(e.t, h, 57, 88, e.lv);
+    else m = Z.Music.noteForT(e.t, h, 60, 84, e.lv); // middle register: calmer than very high / very low
     if (e.deg) m = Z.Music.step(h, m, e.deg); // second voice: a third above / below, in the scale
     return m;
   }
@@ -407,6 +463,9 @@ var Z = window.Z || (window.Z = {});
         var e = tr.events[k];
         if (e.s >= 0 && e.s < tr.len) tr.byStep[e.s].push(e);
       }
+      var lastS = -1;
+      tr.events.forEach(function (e) { if (e.s > lastS && e.s < tr.len) lastS = e.s; });
+      tr.events.forEach(function (e) { e.end = e.s === lastS && tr.kind !== "spirale" && tr.kind !== "schach"; });
     },
 
     put: function (tr, start, lay) {
@@ -472,10 +531,18 @@ var Z = window.Z || (window.Z = {});
 
     // a straight line: a quick arpeggio along the line, ending on a held note
     fromStraight: function (ax, ay, bx, by, inst, color) {
-      var n = clamp(Math.round(Math.hypot(bx - ax, by - ay) / 45), 3, 12), ev = [];
-      for (var i = 0; i < n; i++) {
-        var f = i / (n - 1), x = ax + (bx - ax) * f, y = ay + (by - ay) * f;
-        ev.push({ s: i, k: "t", t: tOf(y), d: i === n - 1 ? 4 : 1.2, v: i === 0 ? 0.6 : 0.48, x: x, y: y });
+      // a classic, calm arpeggio figure on eighth notes: up through the chord (or down, if the
+      // line goes down), a little turn at the top, and a long note at the end.
+      // Longer lines = longer figures; the height chooses the octave.
+      var n = clamp(Math.round(Math.hypot(bx - ax, by - ay) / 50), 4, 10), ev = [];
+      var up = by <= ay, o = tOf((ay + by) / 2) > 0.55 ? 1 : 0;
+      var figure = [];
+      for (var i = 0; i < n - 2; i++) figure.push(i);
+      figure.push(n - 4 >= 0 ? n - 4 : 0, n - 3 >= 0 ? n - 3 : 0); // the turn: step back, then home
+      if (!up) figure = figure.map(function (k) { return n - 3 - k; });
+      for (var j = 0; j < figure.length; j++) {
+        var f = j / (figure.length - 1), x = ax + (bx - ax) * f, y = ay + (by - ay) * f;
+        ev.push({ s: j * 2, k: "chord", n: Math.max(0, figure[j]), o: o, d: j === figure.length - 1 ? 6 : 2, v: j === 0 ? 0.58 : 0.46, x: x, y: y });
       }
       return this.place({ kind: "gerade", inst: inst, rough: 0.25, color: color, events: ev });
     },
@@ -485,7 +552,8 @@ var Z = window.Z || (window.Z = {});
       if (!p || !p.items.length) return null;
       var ev = [], t0 = tOf(p.cy), rough = 0.2;
       if (p.kind === "perlen") {          // like a music box: light eighth notes
-        ev = timed(p.items, 2, function (a, n) { return { k: "t", t: tOf(a.y), d: 1, v: n % 2 ? 0.38 : 0.58, x: a.x, y: a.y }; });
+        var box = [0, 2, 1, 2, 0, 3, 1, 2], ob = 1;
+        ev = timed(p.items, 2, function (a, n) { return { k: "chord", n: box[n % 8], o: ob, d: 1.5, v: n % 2 ? 0.36 : 0.55, x: a.x, y: a.y }; });
       } else if (p.kind === "boegen") {   // waves: every arch goes up and comes back
         ev = timed(p.items, 2, function (a) { return { k: "t", t: tOf(a.y), d: 1, v: 0.5, x: a.x, y: a.y }; });
         var up = ev.map(function (e) { return { s: e.s + 1, k: "t", t: e.t + 0.07, d: 1, v: 0.36, x: e.x, y: e.y }; });
@@ -588,16 +656,21 @@ var Z = window.Z || (window.Z = {});
       if (src) {
         var A = src.span.A, L = src.span.E - A, lp = local;
         if (lp < A || lp >= src.span.E) lp = A + (((lp - A) % L) + L) % L;
-        var sAbs = src.sec * STEPS + lp, loud = src.sec === sec ? 0.8 : 0.68;
-        for (var i = 0; i < tracks.length; i++) {
-          var tr = tracks[i];
+        var sAbs = src.sec * STEPS + lp, loud = src.sec === sec ? 0.8 : 0.68, used = [];
+        // main melodies first, second voices after them
+        var order = tracks.filter(function (t) { return !t.voice2; }).concat(tracks.filter(function (t) { return t.voice2; }));
+        for (var i = 0; i < order.length; i++) {
+          var tr = order[i];
           var rel = sAbs - tr.start;
           if (rel < 0) rel += total;
           if (rel >= tr.len) continue;
           var evs = tr.byStep[rel];
           for (var k = 0; k < evs.length; k++) {
             var e = evs[k];
-            Z.Audio.play(tr.inst, pitch(e, h), { when: when, dur: e.d * sd, vel: e.v * loud, pan: panOf(e.x), rough: tr.rough });
+            var m = guide(tr, e, rel, h, used);
+            if (m === null) continue;
+            used.push(m);
+            Z.Audio.play(tr.inst, m, { when: when, dur: e.d * sd, vel: e.v * loud, pan: panOf(e.x), rough: tr.rough });
             this.flash(e.x, e.y, when, tr.color, 0.7);
           }
         }
