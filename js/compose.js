@@ -117,6 +117,38 @@ var Z = window.Z || (window.Z = {});
       return true;
     },
 
+    // painting over lines / patterns: the bars where those melodies play change to the new colour's key.
+    // path = brush points, r = brush radius. Returns { from, to } (bar numbers) or null if nothing was hit.
+    recolorUnder: function (path, r, h) {
+      if (!tracks.length || !path || !path.length) return null;
+      var r2 = r * r, total = this.total(), secs = {}, hit = false;
+      for (var i = 0; i < tracks.length; i++) {
+        var tr = tracks[i], under = false;
+        for (var k = 0; k < tr.events.length && !under; k++) {
+          var e = tr.events[k];
+          for (var p = 0; p < path.length; p++) {
+            var dx = path[p].x - e.x, dy = path[p].y - e.y;
+            if (dx * dx + dy * dy <= r2) { under = true; break; }
+          }
+        }
+        if (!under) continue;
+        hit = true;
+        for (var s = 0; s < tr.len; s += 4) secs[Math.floor(((tr.start + s) % total) / STEPS)] = true;
+      }
+      if (!hit) return null;
+      var from = 999, to = 0;
+      for (var key in secs) {
+        var n = +key;
+        sections[n] = { h: h }; // new object, so undo keeps the old one
+        from = Math.min(from, n * 2 + 1);
+        to = Math.max(to, n * 2 + 2);
+      }
+      // if those bars are playing right now, switch the sound at once
+      if (this.playing && secs[Math.floor((shown % total) / STEPS)]) Z.Audio.setHarmony(h);
+      this.changed();
+      return { from: from, to: to };
+    },
+
     // put a finished melody into the piece: right after the previous one, on a full beat
     place: function (tr) {
       if (!tr.events.length) return null;

@@ -61,7 +61,8 @@ var Z = window.Z || (window.Z = {});
         s.R = Z.ColorBrush.radius(Z.UI.colorSize);
         s.lx = x; s.ly = y;
         if (!composing()) Z.Audio.setHarmony(s.idx);
-        addSection(s.idx);
+        s.path = Z.Sym.points(x, y); // where the brush went (incl. mirror copies), to find melodies under it
+        s.pathD = 0;
         Z.Audio.setActivity(0.85);
         Z.ColorBrush.dab(x, y, s.R, s.idx);
         Z.Audio.play(inst(), Z.Music.noteForY(y, Z.Layers.H, s.idx, 72, 92), { pan: pan(x), vel: 0.42, dur: 0.5 });
@@ -75,6 +76,8 @@ var Z = window.Z || (window.Z = {});
           var px = s.lx, py = s.ly;
           s.lx += dx / d * spacing; s.ly += dy / d * spacing;
           Z.ColorBrush.dab(s.lx, s.ly, s.R, s.idx, px, py);
+          s.pathD += spacing;
+          if (s.pathD > s.R * 0.25 && s.path.length < 4000) { s.pathD = 0; s.path = s.path.concat(Z.Sym.points(s.lx, s.ly)); }
           dx = x - s.lx; dy = y - s.ly; d = Math.hypot(dx, dy);
         }
         var now = performance.now();
@@ -84,7 +87,19 @@ var Z = window.Z || (window.Z = {});
           rippleAll(x, y, 1.2);
         }
       },
-      up: function () { Z.Audio.setActivity(0.12); }
+      up: function (s) {
+        Z.Audio.setActivity(0.12);
+        if (!composing()) return;
+        // painted over lines / patterns? Then their bars change to this colour's key.
+        var res = Z.Compose.recolorUnder(s.path, s.R * 0.6, s.idx);
+        if (res) {
+          var p = Z.PALETTE[s.idx];
+          var bars = res.from === res.to ? "Takt " + res.from : "Takte " + res.from + "–" + res.to;
+          Z.UI.toast(bars + " → " + p.name + " · " + p.mode, 2600);
+        } else {
+          addSection(s.idx);
+        }
+      }
     },
 
     fill: {
