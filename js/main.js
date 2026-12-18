@@ -347,6 +347,7 @@ var Z = window.Z || (window.Z = {});
     flush: function () {
       if (!freeLog.length) return false;
       var C = Z.Compose, cols = [], mel = 0, rhy = 0;
+      C.quiet = true;
       freeLog.forEach(function (e) { if ((e.type === "color" || e.type === "fill") && cols.indexOf(e.idx) < 0) cols.push(e.idx); });
       cols.forEach(function (c) { C.addSection(c); });
       freeLog.forEach(function (e) {
@@ -357,6 +358,7 @@ var Z = window.Z || (window.Z = {});
         else if (e.type === "fill") { C.fromFill(e.frac, e.idx, e.x, e.y); rhy++; }
       });
       freeLog = [];
+      C.quiet = false;
       var parts = [];
       if (cols.length) parts.push(cols.length + (cols.length === 1 ? " Farbe" : " Farben"));
       if (mel) parts.push(mel + (mel === 1 ? " Melodie" : " Melodien"));

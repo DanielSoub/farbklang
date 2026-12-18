@@ -9,7 +9,7 @@ var Z = window.Z || (window.Z = {});
   Z.MEL_HIGH = 88;   // E6: highest melody note
 
   Z.PALETTE = [
-    { name: "Nebel",       hex: "#F1ECE4", mode: "Offene Quinten",   scale: [0, 2, 7, 9],             chord: [0, 7, 14, 19, 26] },
+    { name: "Nebel",       hex: "#F1ECE4", mode: "Offen · Pentatonik", scale: [0, 2, 5, 7, 9],             chord: [0, 7, 14, 19, 26] },
     { name: "Sonnengelb",  hex: "#F6D36B", mode: "Lydisch",          scale: [0, 2, 4, 6, 7, 9, 11],   chord: [0, 7, 16, 18, 23] },
     { name: "Aprikose",    hex: "#F2A46E", mode: "Dur",              scale: [0, 2, 4, 5, 7, 9, 11],   chord: [0, 7, 14, 16, 19] },
     { name: "Rosé",        hex: "#EC9CA8", mode: "Mixolydisch",      scale: [0, 2, 4, 5, 7, 9, 10],   chord: [0, 7, 10, 14, 16] },

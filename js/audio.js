@@ -6,7 +6,7 @@ var Z = window.Z || (window.Z = {});
 (function () {
   var ac = null;
   var dry, revSend, dlySend, padFilter, padBus, lfo, lfoGain, master;
-  var fx = {}, padOff = false;  // master effects for the perform mode (EQ, filter, hall, echo)
+  var fx = {}, padOff = false, padBase = 0;  // master effects for the perform mode (EQ, filter, hall, echo)
   var pads = [];
   var current = -1;
   var live = [];        // sounding voices, oldest first
@@ -644,7 +644,7 @@ var Z = window.Z || (window.Z = {});
       dlyFilter.connect(gain(0.3, revSend));
 
       padFilter = filter("lowpass", 650, 0.7);
-      padBus = gain(0.35);
+      padBus = gain(0);
       padFilter.connect(padBus);
       padBus.connect(dry);
       padBus.connect(gain(0.9, revSend));
@@ -654,19 +654,7 @@ var Z = window.Z || (window.Z = {});
       lfo.connect(lfoGain); lfoGain.connect(padFilter.frequency);
       lfo.start();
 
-      // soft ambient "ocean" noise breathing in and out
-      var brown = ac.createBuffer(1, ac.sampleRate * 6, ac.sampleRate);
-      var bd = brown.getChannelData(0), last = 0;
-      for (var k = 0; k < bd.length; k++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; bd[k] = last * 3.5; }
-      var noise = ac.createBufferSource();
-      noise.buffer = brown; noise.loop = true;
-      var nf = filter("lowpass", 420);
-      var ambGain = gain(0.035);
-      var breath = ac.createOscillator(); breath.frequency.value = 0.07;
-      var breathDepth = gain(0.025);
-      breath.connect(breathDepth); breathDepth.connect(ambGain.gain);
-      noise.connect(nf); nf.connect(ambGain); ambGain.connect(dry); ambGain.connect(gain(0.5, revSend));
-      noise.start(); breath.start();
+      // (no constant background sound: the pad only sounds while painting or while a piece plays)
 
       current = -1;
       this.setHarmony(this.harmony, true);
@@ -697,7 +685,8 @@ var Z = window.Z || (window.Z = {});
       if (!ac) return;
       var t = ac.currentTime;
       padFilter.frequency.setTargetAtTime(500 + a * 2200, t, 0.5);
-      if (!padOff) padBus.gain.setTargetAtTime(0.3 + a * 0.35, t, 0.7);
+      // painting brings the soft chord in; at rest it is silent (unless a piece is playing)
+      if (!padOff) padBus.gain.setTargetAtTime(padBase + (a > 0.2 ? a * 0.4 : 0), t, a > 0.2 ? 0.5 : 1.2);
     },
 
     // 0 = calm, 1 = restless (jagged lines make the pad wobble)
@@ -795,7 +784,13 @@ var Z = window.Z || (window.Z = {});
     },
     setEchoTime: function (sec) { if (ac) fx.delay.delayTime.setTargetAtTime(Math.min(1.9, sec), ac.currentTime, 0.05); },
     // the soft chord pad ("sound carpet") on / off
-    setPadOn: function (on) { padOff = !on; if (ac) padBus.gain.setTargetAtTime(on ? 0.35 : 0, ac.currentTime, 0.3); },
+    setPadOn: function (on) { padOff = !on; if (ac) padBus.gain.setTargetAtTime(on ? padBase : 0, ac.currentTime, 0.3); },
+    // how loud the soft chord is at rest (0 = silent; a playing piece sets it a little higher)
+    setPadBase: function (v) {
+      if (padBase === v) return;
+      padBase = v;
+      if (ac && !padOff) padBus.gain.setTargetAtTime(v, ac.currentTime, 1.0);
+    },
 
     setMuted: function (m) {
       muted = m;

@@ -347,7 +347,7 @@ var Z = window.Z || (window.Z = {});
         var parts = [[tr.start, Math.min(tr.len, total - tr.start)]];
         if (tr.start + tr.len > total) parts.push([0, tr.start + tr.len - total]);
         parts.forEach(function (p) {
-          var b = el("div", "mel");
+          var b = el("div", "mel" + (tr.id === C.lastId ? " new" : ""));
           b.style.left = (p[0] / total * 100) + "%";
           b.style.width = "calc(" + (p[1] / total * 100) + "% - 2px)";
           b.style.top = (tr.layer * 4) + "px";

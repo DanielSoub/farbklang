@@ -135,7 +135,9 @@ var Z = window.Z || (window.Z = {});
       // the strings become the example melody, one after the other
       if (!Z.Compose.on) Z.UI.setMode("compose");
       Z.Audio.setHarmony(0); // no paint yet: the neutral, open sound of the paper
+      Z.Compose.quiet = true;
       strings.forEach(function (s) { melody(s[0], s[1], s[2]); });
+      Z.Compose.quiet = false;
       Z.Compose.setPlaying(true);
     }
   };

@@ -201,10 +201,10 @@ var Z = window.Z || (window.Z = {});
     tr._h = h;
     var ct = chordTonesOf(h);
     if (e.end) m = nearest(homeTonesOf(h), m);                       // phrase comes home
-    else if (rel % 8 === 0 && e.k !== "semi" && !e.deg) m = nearest(ct, m); // main beats: a chord tone (in between: your line decides)
+    else if (rel % 16 === 0 && e.k !== "semi" && !e.deg) m = nearest(ct, m); // first beat of a bar: a chord tone (otherwise your line decides)
     if (tr._last !== null && !e.deg && Math.abs(m - tr._last) !== 12) { // no wild jumps (octaves are fine)
-      while (m - tr._last > 9 && m - 12 >= 50) m -= 12;
-      while (tr._last - m > 9 && m + 12 <= 90) m += 12;
+      while (m - tr._last > 12 && m - 12 >= 50) m -= 12;
+      while (tr._last - m > 12 && m + 12 <= 90) m += 12;
     }
     if (clashes(m, used)) {                                             // never rub against another voice
       var alt = nearest(ct, m, function (c) { return clashes(c, used) || Math.abs(c - m) > 5; }); // nearest chord tone that fits
@@ -253,6 +253,12 @@ var Z = window.Z || (window.Z = {});
 
   // ---------- the game's own ideas ----------
   var ARP = [0, 2, 1, 3, 2, 4, 3, 1]; // a gently flowing broken chord
+  // soft downtempo beat for one bar (16 steps): [sound, loudness, pan]
+  var BEAT = {
+    0: [["kick", 0.42]], 2: [["shaker", 0.09, 0.3]], 4: [["rim", 0.16, -0.2], ["shaker", 0.12, 0.3]], 6: [["shaker", 0.09, 0.3]],
+    8: [["shaker", 0.12, 0.3]], 10: [["kick", 0.3], ["shaker", 0.09, 0.3]], 12: [["rim", 0.16, -0.2], ["brush", 0.25], ["shaker", 0.12, 0.3]], 14: [["shaker", 0.09, 0.3]]
+  };
+  var duckUntil = 0; // while a new melody is presented, the rest plays a little softer
   // develop a note: 1 = a third higher, 2 = mirrored around the melody's middle, 3 = held longer
   function vary(e, how, tr) {
     var c = copyEv(e);
@@ -284,6 +290,35 @@ var Z = window.Z || (window.Z = {});
 
   function avgY(evs) { var s = 0; evs.forEach(function (e) { s += e.y; }); return evs.length ? s / evs.length : 0; }
   function copyEv(e) { var c = {}; for (var k in e) c[k] = e[k]; return c; }
+
+  // k points spread evenly along a drawn path, and the path's length
+  function evenPts(pts, k) {
+    var acc = [0];
+    for (var i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    var total = acc[acc.length - 1] || 1, out = [], j = 0;
+    for (var n = 0; n < k; n++) {
+      var target = total * n / Math.max(1, k - 1);
+      while (j < acc.length - 1 && acc[j] < target) j++;
+      out.push(pts[j]);
+    }
+    return out;
+  }
+  function pathLen(pts) {
+    var L = 0;
+    for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    return L;
+  }
+  // every line gets about as many notes as its shape needs (one per ~45 px), so you always hear
+  // what you drew. If time alone gave too few (a quick stroke), the notes come as sixteenths.
+  function enoughNotes(pts, ev, staccato) {
+    var want = clamp(Math.round(pathLen(pts) / 45), 4, 24);
+    if (ev.length >= want * 0.6) return ev;
+    var fast = ev.length <= want * 0.35, g = fast ? 1 : 2;
+    return evenPts(pts, want).map(function (p, i) {
+      return { s: i * g, k: "t", t: p.t !== undefined ? p.t : tOf(p.y), d: staccato ? 0.45 : g * 1.5,
+        v: i % 4 === 0 ? 0.6 : 0.5, x: p.x, y: p.y, lv: p.lv || (fast ? 1 : 0) };
+    });
+  }
 
   function pitch(e, h) {
     var m;
@@ -326,6 +361,7 @@ var Z = window.Z || (window.Z = {});
 
     setOn: function (on) {
       this.on = on;
+      if (!on && Z.Audio.ready()) Z.Audio.setPadBase(0);
       clearInterval(timer);
       queue = []; lastSched = null;
       if (on) {
@@ -337,6 +373,7 @@ var Z = window.Z || (window.Z = {});
     },
     setPlaying: function (p) {
       this.playing = p;
+      if (!p && Z.Audio.ready()) Z.Audio.setPadBase(0);
       queue = []; lastSched = null;
       nextTime = Z.Audio.now() + 0.1;
       this.changed();
@@ -520,6 +557,7 @@ var Z = window.Z || (window.Z = {});
       var i = tracks.indexOf(old);
       if (i < 0) return;
       tr.len = old.len; tr.start = old.start; tr.layer = old.layer;
+      tr.fresh = true; C.lastId = tr.id;
       this.index(tr);
       tracks[i] = tr;
     },
@@ -545,9 +583,38 @@ var Z = window.Z || (window.Z = {});
       tr.start = start % this.total();
       tr.layer = lay;
       if (!tr.id) tr.id = nextId++;
+      tr.fresh = true;
+      C.lastId = tr.id;
       this.index(tr);
       tracks.push(tr);
       if (tracks.length > 16) tracks.shift();
+    },
+
+    quiet: false, // true while many things are added at once (template, free drawing -> piece)
+    heard: function (res) { if (!this.quiet) this.audition(); else tracks.forEach(function (t) { t.fresh = false; }); return res; },
+
+    // right after drawing: play what was just added once, so you hear it got into the piece
+    // (the rest of the piece goes a little softer meanwhile)
+    audition: function () {
+      var fresh = tracks.filter(function (t) { return t.fresh; });
+      tracks.forEach(function (t) { t.fresh = false; });
+      if (!fresh.length || fresh.length > 3 || !this.on || !Z.Audio.ready()) return;
+      var sd = this.stepDur(), now = Z.Audio.now(), start = 0.12, longest = 0, offset = 0, self = this;
+      fresh.forEach(function (tr) {
+        var h = self.harmonyAt(Math.floor(tr.start / STEPS)), tmp = { _last: null, _h: h }, used = [];
+        var evs = tr.events.slice().sort(function (a, b) { return a.s - b.s; });
+        evs.forEach(function (e) {
+          if (e.s >= 32) return;            // the first two bars are enough to recognise it
+          var m = guide(tmp, e, e.s, h, used);
+          if (m === null) return;
+          var w = start + (offset + e.s + Math.max(0, e.sw || 0)) * sd;
+          Z.Audio.play(tr.inst, m, { when: w, dur: e.d * sd, vel: Math.min(0.9, e.v * 1.05), pan: panOf(e.x), rough: tr.rough });
+          self.flash(e.x, e.y, w, tr.color, 0.9, tr);
+          longest = Math.max(longest, offset + e.s + e.d);
+        });
+        offset = Math.ceil(longest / 4) * 4; // parts of a melody across colours: one after the other
+      });
+      duckUntil = now + start + Math.min(64, longest) * sd;
     },
 
     addPerc: function (p) {
@@ -577,20 +644,20 @@ var Z = window.Z || (window.Z = {});
         cs.unshift(pts[0]);
         var grid = 1;
         if (cs.length < 4) { cs = pts; grid = 2; }
-        ev = timed(cs, grid, function (p, n) {
+        ev = enoughNotes(pts, timed(cs, grid, function (p, n) {
           return { k: "t", t: p.t !== undefined ? p.t : tOf(p.y), d: 0.45, v: n % 2 ? 0.5 : 0.72, x: p.x, y: p.y, lv: p.lv };
-        });
+        }), true);
       } else {
-        var raw = timed(pts, 2, function (p, n) {
-          if (p.lv === 2 && n % 2 === 1) return null; // fast: skip notes, let the others ring longer
-          return { k: "t", t: p.t !== undefined ? p.t : tOf(p.y), d: 2, v: p.lv === 2 ? 0.58 : 0.52, x: p.x, y: p.y, lv: p.lv };
-        });
+        var raw = timed(pts, 1, function (p) {
+          return { k: "t", t: p.t !== undefined ? p.t : tOf(p.y), d: 2, v: p.lv ? 0.56 : 0.52, x: p.x, y: p.y, lv: p.lv };
+        }).filter(function (e) { return e.lv || e.s % 2 === 0; }); // slow = eighths, fast = sixteenths
+        raw = enoughNotes(pts, raw, false);
         ev = [];
         for (var i = 0; i < raw.length; i++) {
           var e = raw[i], nx = raw[i + 1];
           e.d = nx ? Math.min(nx.s - e.s, 6) : 4;  // hold until the next note; pauses stay pauses
           var prev = ev[ev.length - 1];
-          if (prev && prev.s + prev.d === e.s && prev.d < 12 &&
+          if (prev && prev.s + prev.d === e.s && prev.d < 4 &&
               Z.Music.noteForT(prev.t, h0, 57, 88, prev.lv) === Z.Music.noteForT(e.t, h0, 57, 88, e.lv)) {
             prev.d += e.d; // same note again: tie it into one longer note
             continue;
@@ -598,7 +665,7 @@ var Z = window.Z || (window.Z = {});
           ev.push(e);
         }
       }
-      return this.place({ kind: "linie", inst: inst, rough: rough, color: color, events: ev });
+      return this.heard(this.place({ kind: "linie", inst: inst, rough: rough, color: color, events: ev }));
     },
 
     // a straight line: a quick arpeggio along the line, ending on a held note
@@ -616,7 +683,7 @@ var Z = window.Z || (window.Z = {});
         var f = j / (figure.length - 1), x = ax + (bx - ax) * f, y = ay + (by - ay) * f;
         ev.push({ s: j * 2, k: "chord", n: Math.max(0, figure[j]), o: o, d: j === figure.length - 1 ? 6 : 2, v: j === 0 ? 0.58 : 0.46, x: x, y: y });
       }
-      return this.place({ kind: "gerade", inst: inst, rough: 0.25, color: color, events: ev });
+      return this.heard(this.place({ kind: "gerade", inst: inst, rough: 0.25, color: color, events: ev }));
     },
 
     // a circle: a round melody – up through the chord and back down, swinging gently.
@@ -630,7 +697,7 @@ var Z = window.Z || (window.Z = {});
         ev.push({ s: i * 2, k: "chord", n: k, o: o, d: i === n ? 4 : 2, v: i === 0 || i === half ? 0.56 : 0.44,
           x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
       }
-      return this.place({ kind: "kreis", inst: inst, rough: 0.12, color: color, events: ev });
+      return this.heard(this.place({ kind: "kreis", inst: inst, rough: 0.12, color: color, events: ev }));
     },
 
     // patterns (items = [{x, y, ms}]): each has its own musical character
@@ -685,7 +752,7 @@ var Z = window.Z || (window.Z = {});
         });
         rough = 0.2;
       }
-      return this.place({ kind: p.kind, inst: inst, rough: rough, color: color, events: ev });
+      return this.heard(this.place({ kind: p.kind, inst: inst, rough: rough, color: color, events: ev }));
     },
 
     // a filled area: big areas = deep, slow drums; small areas = light shakers and clicks
@@ -717,6 +784,7 @@ var Z = window.Z || (window.Z = {});
 
     // ---------- the clock ----------
     tick: function () {
+      if (Z.Audio.ready()) Z.Audio.setPadBase(this.on && this.playing && sections.length ? 0.16 : 0);
       if (!this.on || !this.playing || !Z.Audio.ready()) return;
       var now = Z.Audio.now();
       if (nextTime < now - 0.2) nextTime = now + 0.05; // tab was asleep: catch up gently
@@ -750,7 +818,8 @@ var Z = window.Z || (window.Z = {});
       if (src) {
         var A = src.span.A, L = src.span.E - A, lp = local;
         if (lp < A || lp >= src.span.E) lp = A + (((lp - A) % L) + L) % L;
-        var sAbs = src.sec * STEPS + lp, loud = src.sec === sec ? 0.8 : 0.68;
+        var duck = T < duckUntil ? 0.5 : 1;
+        var sAbs = src.sec * STEPS + lp, loud = (src.sec === sec ? 0.95 : 0.7) * duck;
         // bars without their own melody develop the borrowed one: 1 = a third higher (sequence),
         // 2 = mirrored (inversion), 3 = calmer (only the notes on the beat, held longer)
         var vari = src.sec === sec ? 0 : ((sec - src.sec - 1) % 3 + 3) % 3 + 1;
@@ -792,15 +861,21 @@ var Z = window.Z || (window.Z = {});
       if (!this.mute.auto && sections.length) {
         var ownBars = spans.filter(function (x) { return !!x; }).length;
         var gameShare = 1 - ownBars / sections.length;
+        var dk = T < duckUntil ? 0.6 : 1;
         if (local === 0 || local === 16 || local === 28) {
           var bn = local === 0 ? 0 : local === 16 ? 1 : 2;
-          Z.Audio.play("epiano", Z.Music.chordTone(h, bn, 0), { when: when, dur: (local === 28 ? 3 : 14) * sd, vel: local === 28 ? 0.2 : 0.32, pan: -0.15 });
+          Z.Audio.play("epiano", Z.Music.chordTone(h, bn, 0), { when: when, dur: (local === 28 ? 3 : 14) * sd, vel: (local === 28 ? 0.14 : 0.22) * dk, pan: -0.15 });
         }
         if (!spans[sec] && local % 2 === 0) {
           var am = Z.Music.chordTone(h, ARP[(local / 2) % ARP.length], 1);
           if (!clashes(am, used) && used.length < MAX_VOICES_AT_ONCE) {
-            Z.Audio.play("harfe", am, { when: when + (local % 4 === 2 ? 0.25 * sd : 0), dur: 3 * sd, vel: (local % 8 === 0 ? 0.2 : 0.14) + 0.08 * gameShare, pan: 0.25 });
+            Z.Audio.play("harfe", am, { when: when + (local % 4 === 2 ? 0.25 * sd : 0), dur: 3 * sd, vel: ((local % 8 === 0 ? 0.13 : 0.09) + 0.05 * gameShare) * dk, pan: 0.25 });
           }
+        }
+        // a calm, soft downtempo beat – only as long as you haven't made rhythms yourself
+        if (!perc.length && !taps.length && (tracks.length || ownBars)) {
+          var b16 = local % 16, hit = BEAT[b16];
+          if (hit) for (var bi = 0; bi < hit.length; bi++) Z.Audio.perc(hit[bi][0], { when: when + (b16 % 4 === 2 ? 0.2 * sd : 0), vel: hit[bi][1] * dk, pan: hit[bi][2] || 0 });
         }
       }
       for (var p = 0; p < perc.length && !this.mute.perc; p++) {

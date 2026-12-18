@@ -452,3 +452,7 @@ body.performing canvas { cursor: pointer; }
   #modeSwitch button { padding: 6px 9px; font-size: 12px; }
 }
 body.performing #dock { width: min(660px, calc(100vw - 20px)); }
+
+/* the melody you just added lights up in the timeline */
+.mel.new { height: 4px; box-shadow: 0 0 6px 1px rgba(94,58,112,0.6); animation: melNew 1.4s ease 2; }
+@keyframes melNew { 0%, 100% { opacity: 0.85; } 50% { opacity: 1; transform: scaleY(1.8); } }
