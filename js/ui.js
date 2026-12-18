@@ -44,6 +44,11 @@ var Z = window.Z || (window.Z = {});
         e.stopPropagation();
         $("instPanel").classList.toggle("open");
       });
+      $("bMin").addEventListener("click", function () {
+        var min = document.body.classList.toggle("minimized");
+        this.title = min ? "Menü ausklappen" : "Menü einklappen";
+        self.closePanels();
+      });
       $("bHelp").addEventListener("click", function () { $("intro").classList.remove("hidden"); });
       $("start").addEventListener("click", function () {
         Z.Audio.init();

@@ -378,3 +378,21 @@ body.composing #composeBar { display: flex; }
 
 .symChip { display: inline-flex; align-items: center; gap: 5px; }
 .symChip svg { width: 15px; height: 15px; }
+
+/* fold the menus away to see the whole canvas */
+#bMin {
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+  width: 56px; height: 16px; margin: -4px 0 -2px;
+  border-radius: 999px; opacity: 0.45;
+  transition: opacity 0.2s, background 0.2s;
+}
+#bMin:hover { opacity: 0.9; background: rgba(0,0,0,0.05); }
+#bMin svg { width: 18px; height: 18px; transition: transform 0.3s; }
+#bMin span { display: none; font-size: 13px; font-style: italic; }
+#top, #topLeft { transition: opacity 0.4s ease; }
+body.minimized #dock > :not(#bMin) { display: none !important; }
+body.minimized #dock { padding: 6px 14px; border-radius: 999px; }
+body.minimized #bMin { width: auto; height: auto; margin: 0; padding: 2px 4px; opacity: 0.8; }
+body.minimized #bMin svg { transform: rotate(180deg); }
+body.minimized #bMin span { display: inline; }
+body.minimized #top, body.minimized #topLeft, body.minimized #instPanel { opacity: 0; pointer-events: none; }
