@@ -50,7 +50,11 @@ var Z = window.Z || (window.Z = {});
 
   // a new colour adds 2 bars to the piece
   function addSection(idx) {
-    if (composing() && Z.Compose.addSection(idx)) Z.UI.toast("+ 2 Takte " + Z.PALETTE[idx].name);
+    if (!composing()) return;
+    var r = Z.Compose.addSection(idx);
+    if (r && r.i !== undefined) {
+      Z.UI.toast("Takt " + (r.i * 2 + 1) + "–" + (r.i * 2 + 2) + ": " + Z.PALETTE[r.from].name + " → " + Z.PALETTE[idx].name, 2600);
+    } else if (r) Z.UI.toast("+ 2 Takte " + Z.PALETTE[idx].name);
   }
 
   // ---------------- tools ----------------
@@ -252,7 +256,8 @@ var Z = window.Z || (window.Z = {});
         var sum = Z.Patterns.up();
         Z.Audio.setActivity(0.12);
         if (composing() && sum && sum.items.length) {
-          var names = { perlen: "Spieluhr", boegen: "Wellen-Melodie", spirale: "Chromatischer Lauf", bluete: "Akkord-Arpeggio", ringe: "Tiefe Pulse" };
+          var names = { perlen: "Spieluhr", boegen: "Wellen-Melodie", spirale: "Chromatischer Lauf", bluete: "Akkord-Arpeggio", ringe: "Tiefe Pulse",
+            halbmond: "Mond-Melodie", blasen: "Blubber-Melodie", blitz: "Blitz-Stakkato", geflecht: "Klangteppich", schnecken: "Schnecken-Triller", schach: "Schach-Puls" };
           announce(names[sum.kind], Z.Compose.fromPattern(sum, inst(), trackColor()));
         }
       }

@@ -13,13 +13,13 @@ var Z = window.Z || (window.Z = {});
     { name: "Sonnengelb",  hex: "#F6D36B", mode: "Lydisch",          scale: [0, 2, 4, 6, 7, 9, 11],   chord: [0, 7, 16, 18, 23] },
     { name: "Aprikose",    hex: "#F2A46E", mode: "Dur",              scale: [0, 2, 4, 5, 7, 9, 11],   chord: [0, 7, 14, 16, 19] },
     { name: "Rosé",        hex: "#EC9CA8", mode: "Mixolydisch",      scale: [0, 2, 4, 5, 7, 9, 10],   chord: [0, 7, 10, 14, 16] },
-    { name: "Glut",        hex: "#D65A4E", mode: "Harmonisch Moll",  scale: [0, 2, 3, 5, 7, 8, 11],   chord: [0, 7, 11, 15, 19] },
+    { name: "Glut",        hex: "#D65A4E", mode: "Mixolydisch ♭6 · warm", scale: [0, 2, 4, 5, 7, 8, 10], chord: [0, 7, 14, 16, 22] },
     { name: "Salbei",      hex: "#9CC3A0", mode: "Pentatonik",       scale: [0, 2, 4, 7, 9],          chord: [0, 7, 14, 16, 21] },
     { name: "Türkis",      hex: "#4EADB0", mode: "Dorisch",          scale: [0, 2, 3, 5, 7, 9, 10],   chord: [0, 7, 10, 14, 17] },
     { name: "Himmel",      hex: "#8DB4E4", mode: "Quarten · schwebend", scale: [0, 2, 4, 5, 7, 9],    chord: [0, 5, 10, 14, 19] },
-    { name: "Indigo",      hex: "#3E4C90", mode: "Äolisch",          scale: [0, 2, 3, 5, 7, 8, 10],   chord: [0, 7, 10, 15, 17] },
-    { name: "Pflaume",     hex: "#5E3A70", mode: "Lokrisch · m7♭5",  scale: [0, 1, 3, 5, 6, 8, 10],   chord: [0, 6, 10, 15, 20] },
-    { name: "Mitternacht", hex: "#201C2B", mode: "Alteriert · Jazz", scale: [0, 1, 3, 4, 6, 8, 10],   chord: [0, 10, 16, 21, 27] }
+    { name: "Indigo",      hex: "#3E4C90", mode: "Dorisch · m6/9",   scale: [0, 2, 3, 5, 7, 9, 10],   chord: [0, 7, 15, 21, 26] },
+    { name: "Pflaume",     hex: "#5E3A70", mode: "Moll-Pentatonik · m9", scale: [0, 2, 3, 5, 7, 10],  chord: [0, 7, 10, 15, 26] },
+    { name: "Mitternacht", hex: "#201C2B", mode: "Lydisch-Dominant · Jazz", scale: [0, 2, 4, 6, 7, 9, 10], chord: [0, 10, 16, 18, 21] }
   ];
 
   // hex -> {h, s, l}

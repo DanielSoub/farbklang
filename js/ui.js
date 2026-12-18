@@ -144,11 +144,14 @@ var Z = window.Z || (window.Z = {});
         this.sizeDots(sub, "lineSize", [4, 7, 11]);
       } else {
         if (t === "pattern") {
+          var row = el("div", "patRow"), act = null;
           Z.Patterns.kinds.forEach(function (k) {
             var b = el("button", "chip" + (k.id === self.pattern ? " active" : ""), k.label);
-            b.addEventListener("click", function () { self.pattern = k.id; self.buildSub(); });
-            sub.appendChild(b);
+            b.addEventListener("click", function () { var sl = row.scrollLeft; self.pattern = k.id; self.buildSub(); var r2 = document.querySelector(".patRow"); if (r2) r2.scrollLeft = sl; });
+            row.appendChild(b);
+            if (k.id === self.pattern) act = b;
           });
+          sub.appendChild(row);
           sub.appendChild(el("div", "break"));
         }
         this.inkSwatches(sub);

@@ -396,3 +396,12 @@ body.minimized #bMin { width: auto; height: auto; margin: 0; padding: 2px 4px; o
 body.minimized #bMin svg { transform: rotate(180deg); }
 body.minimized #bMin span { display: inline; }
 body.minimized #top, body.minimized #topLeft, body.minimized #instPanel { opacity: 0; pointer-events: none; }
+
+/* pattern choice: wraps on big screens, swipes sideways on phones */
+.patRow { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 640px; }
+.patRow .chip { flex: none; }
+@media (max-width: 620px) {
+  .patRow { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; max-width: calc(100vw - 44px);
+    scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 4px; }
+  .patRow::-webkit-scrollbar { display: none; }
+}

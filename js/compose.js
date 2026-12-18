@@ -16,6 +16,7 @@ var Z = window.Z || (window.Z = {});
   var STEPS = 32, MAX_SECTIONS = 8, MAX_LEN = 64, COMPRESS = 2, MAX_REST = 8;
   var sections = [], tracks = [], perc = [], taps = [];
   var cursor = 0, layer = 0, nextId = 1, varyNext = 0;
+  var chosen = [];  // paint colours in the order they were first chosen
   var spans = [];   // per section: the part of the 2 bars that has its own melody {A, E} or null
   var step = 0, nextTime = 0, timer = null, queue = [], shown = 0, lastSched = null;
 
@@ -218,9 +219,32 @@ var Z = window.Z || (window.Z = {});
     },
 
     // ---------- building the piece ----------
+    // returns false (nothing new), true (2 bars added) or { i } (piece full: section i now has this colour)
     addSection: function (h) {
+      if (chosen.indexOf(h) < 0) chosen.push(h);
       var last = sections[sections.length - 1];
       if (last && last.h === h) return false;
+      if (sections.length >= MAX_SECTIONS) {
+        // the piece is full: a NEW colour still gets its bars. It takes them from the colour with the
+        // most bars; if several have the same number, from the one chosen first.
+        if (sections.some(function (sec) { return sec.h === h; })) return false;
+        var cnt = {}, max = 0;
+        sections.forEach(function (sec) { cnt[sec.h] = (cnt[sec.h] || 0) + 1; max = Math.max(max, cnt[sec.h]); });
+        var pick = -1, bestOrd = 1e9;
+        for (var key in cnt) {
+          if (cnt[key] !== max) continue;
+          var ord = chosen.indexOf(+key);
+          if (ord < bestOrd) { bestOrd = ord; pick = +key; }
+        }
+        var idx = -1;
+        for (var i = sections.length - 1; i >= 0; i--) if (sections[i].h === pick) { idx = i; break; }
+        if (idx < 0) return false;
+        sections[idx] = { h: h }; // new object, so undo keeps the old one
+        var total = this.total();
+        if (this.playing && Math.floor((shown % total) / STEPS) === idx) Z.Audio.setHarmony(h);
+        this.changed();
+        return { i: idx, from: pick };
+      }
       // a colour painted onto an empty piece replaces the automatic first section
       if (sections.length === 1 && last.auto && !tracks.length) { sections[0] = { h: h }; this.changed(); return true; }
       if (sections.length >= MAX_SECTIONS) return false;
@@ -402,15 +426,15 @@ var Z = window.Z || (window.Z = {});
       this.changed();
     },
 
-    save: function () { return { s: sections.slice(), t: tracks.slice(), p: perc.slice(), d: taps.slice(), c: cursor, l: layer }; },
+    save: function () { return { s: sections.slice(), t: tracks.slice(), p: perc.slice(), d: taps.slice(), c: cursor, l: layer, o: chosen.slice() }; },
     restore: function (st) {
       if (!st) return;
       sections = st.s.slice(); tracks = st.t.slice(); perc = st.p.slice(); taps = st.d.slice();
-      cursor = st.c; layer = st.l;
+      cursor = st.c; layer = st.l; chosen = (st.o || []).slice();
       step = step % this.total();
       this.changed();
     },
-    clear: function () { sections = []; tracks = []; perc = []; taps = []; cursor = 0; layer = 0; step = 0; this.changed(); },
+    clear: function () { sections = []; tracks = []; perc = []; taps = []; chosen = []; cursor = 0; layer = 0; step = 0; this.changed(); },
 
     // a freehand line: pts = [{x, y, ms, c (corner)}]
     // smooth = flowing legato on eighths (a flat stroke = a held note), jagged = short staccato notes on the corners
@@ -481,6 +505,31 @@ var Z = window.Z || (window.Z = {});
         var seq = [0, 2, 1, 3];
         ev = timed(p.items, 4, function (a, n) { return { k: "chord", n: seq[n % 4], o: 0, d: 4, v: 0.6, x: p.cx, y: p.cy }; });
         rough = 0.05;
+      } else if (p.kind === "halbmond") { // crescent moons: a calm chord melody on eighths
+        var oh = t0 > 0.5 ? 2 : 1;
+        ev = timed(p.items, 2, function (a, n) { return { k: "chord", n: n % 5, o: oh, d: 2, v: 0.5, x: a.x, y: a.y }; });
+        rough = 0.1;
+      } else if (p.kind === "blasen") {   // bubbles: light, bubbly sixteenths – small bubbles high
+        ev = timed(p.items, 1, function (a) { return { k: "t", t: Math.min(1, tOf(a.y) * 0.6 + (1 - (a.k || 0.5)) * 0.4), d: 0.6, v: 0.32 + (a.k || 0.5) * 0.3, lv: 1, x: a.x, y: a.y }; });
+        rough = 0.15;
+      } else if (p.kind === "blitz") {    // lightning: crisp staccato, up and down
+        ev = timed(p.items, 1, function (a) { return { k: "t", t: Math.max(0, Math.min(1, tOf(a.y) + (a.up ? 0.06 : -0.06))), d: 0.4, v: a.up ? 0.6 : 0.42, lv: 1, x: a.x, y: a.y }; });
+        rough = 0.6;
+      } else if (p.kind === "geflecht") { // woven bands: long, overlapping notes on the beat
+        ev = timed(p.items, 4, function (a) { return { k: "t", t: tOf(a.y) * 0.6 + 0.1, d: 6, v: 0.45, lv: 2, x: a.x, y: a.y }; });
+        rough = 0.05;
+      } else if (p.kind === "schnecken") { // snails: little two-note turns
+        ev = [];
+        timed(p.items, 2, function (a) { return { k: "t", t: tOf(a.y), d: 1, v: 0.48, x: a.x, y: a.y }; }).forEach(function (e) {
+          ev.push(e);
+          var up = copyEv(e); up.s = e.s + 1; up.deg = 2; up.v = 0.36; ev.push(up);
+        });
+        rough = 0.1;
+      } else if (p.kind === "schach") {   // checkerboard: a steady pulse, black squares accented
+        ev = timed(p.items, 1, function (a, n) {
+          return a.f ? { k: "chord", n: n % 4 < 2 ? 0 : 2, o: 1, d: 0.8, v: 0.55, x: a.x, y: a.y } : (n % 2 ? null : { k: "chord", n: 4, o: 1, d: 0.5, v: 0.28, x: a.x, y: a.y });
+        });
+        rough = 0.2;
       }
       return this.place({ kind: p.kind, inst: inst, rough: rough, color: color, events: ev });
     },
