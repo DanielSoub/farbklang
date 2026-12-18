@@ -429,6 +429,6 @@ body.minimized #top, body.minimized #topLeft, body.minimized #instPanel { opacit
 
 /* paint opacity slider */
 .opac { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-style: italic; opacity: 0.8; }
-.opac span { min-width: 92px; text-align: right; }
+.opac span { text-align: right; }
 .opac input { width: 110px; accent-color: #5e3a70; }
-@media (max-width: 620px) { .opac input { width: 90px; } .opac span { min-width: 80px; } }
+@media (max-width: 620px) { .opac input { width: 90px; } }

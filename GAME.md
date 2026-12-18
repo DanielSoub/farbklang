@@ -18,7 +18,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Harmonie-Hilfe beim Komponieren (immer an, in compose.js `guide`): Melodien in mittlerer Lage; auf Zählzeiten Akkordtöne; keine Sprünge > Quinte; letzter Ton landet auf Grundton/Quinte; keine Halb-/Ganzton-Reibungen zwischen Stimmen; max. 4 Melodietöne gleichzeitig. Gerade = festes ruhiges Arpeggio-Motiv (rauf/runter je nach Richtung), Perlen = Spieluhr-Ostinato.
 - Mitspiel-Licht: beim Komponieren leuchtet die Stelle der gerade klingenden Note weich auf, eine Lichtspur folgt der Melodie entlang der Zeichnung, und die Farbflächen der laufenden Takte atmen jeden Takt sanft auf (fx.js glow/trail/area).
 - Groove (compose.js `groove`): je nach Malweise Swing, punktiert (lang-kurz) oder Synkopen + Betonungen und minimale menschliche Ungenauigkeit; Geraden bleiben gleichmäßig.
-- Deckkraft-Regler für Farbe/Ausmalen: 1–70 % (Standard 70 % ≈ wie bisher).
+- Deckkraft-Regler für Farbe/Ausmalen: 30–80 % (Standard 80 % ≈ wie bisher), ohne Prozentanzeige.
 - Start-Vorlagen: auf frischer Leinwand (nach „Beginnen“ und „Neue Leinwand“) Auswahl Leeres Blatt / Wellen / Mandala / Kachel – schwarze Zentangle-Linien ohne Farbe, deren Leitlinien eine Beispiel-Melodie ergeben (schaltet auf Komponieren). `js/templates.js`.
 - Frei → Komponieren: frei Gemaltes (Farben, Linien, Geraden, Muster, Flächen) wird gemerkt und beim Wechsel sofort zum Stück (Farben = Takte, Linien/Muster = Melodien, Flächen = Rhythmen). Rückgängig/Neue Leinwand berücksichtigt das.
 - Mandala-Knopf auch unten in der Leiste (gut fürs Handy). Kleiner Pfeil oben am Menü klappt alle Menüs ein (nur „Menü“-Knopf bleibt).

@@ -206,8 +206,8 @@ var Z = window.Z || (window.Z = {});
       var txt = el("span", null, "");
       var r = document.createElement("input");
       r.type = "range"; r.min = 0; r.max = 100; r.value = Math.round(Z.ColorBrush.level * 100);
-      function show() { txt.textContent = "Deckkraft " + Math.max(1, Math.round(Z.ColorBrush.opacity() * 100)) + " %"; }
-      r.addEventListener("input", function () { Z.ColorBrush.setLevel(r.value / 100); show(); });
+      function show() { txt.textContent = "Deckkraft"; }
+      r.addEventListener("input", function () { Z.ColorBrush.setLevel(r.value / 100); });
       show();
       wrap.appendChild(txt); wrap.appendChild(r);
       sub.appendChild(el("span", "sep"));

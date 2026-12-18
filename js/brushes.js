@@ -57,9 +57,9 @@ var Z = window.Z || (window.Z = {});
     c.restore();
   }
 
-  // opacity ("Deckkraft"): k scales every dab. One stroke then covers about 1 % … 70 %,
-  // so a little transparency always stays.
-  var K_MIN = 0.006, K_MAX = 0.64;
+  // opacity ("Deckkraft"): k scales every dab. One stroke then covers about 30 % … 80 %,
+  // so some transparency always stays.
+  var K_MIN = 0.196, K_MAX = 0.847;
   Z.ColorBrush = {
     sizes: [0.08, 0.14, 0.22],
     wet: false,
