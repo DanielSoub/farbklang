@@ -128,6 +128,10 @@ var Z = window.Z || (window.Z = {});
 
     line: {
       down: function (s, x, y) {
+        // magnet: start exactly on a nearby line end / line
+        var sn = Z.Snap.find(x, y);
+        if (sn) { x = sn.x; y = sn.y; }
+        s.sx = x; s.sy = y; s.fx = x; s.fy = y;
         Z.Ink.begin(x, y, Z.UI.lineSize);
         s.rx = x; s.ry = y; s.angle = null; s.rough = 0.15; s.dist = 0; s.lastNote = 0;
         s.t0 = performance.now();
@@ -138,6 +142,9 @@ var Z = window.Z || (window.Z = {});
       },
       move: function (s, x, y) {
         Z.Ink.move(x, y);
+        s.fx = x; s.fy = y;
+        // offer a snap target for the end (shown as a little ring), once the line has left its start
+        Z.Snap.hint = Math.hypot(x - s.sx, y - s.sy) > 40 ? Z.Snap.find(x, y) : null;
         // look at the line in small even steps to judge how jagged it is
         var d = Math.hypot(x - s.rx, y - s.ry);
         if (d < 7) return;
@@ -173,6 +180,15 @@ var Z = window.Z || (window.Z = {});
       up: function (s) {
         Z.Audio.setActivity(0.12);
         Z.Audio.setTension(0);
+        Z.Ink.finish();
+        var h = Z.Snap.hint;
+        Z.Snap.hint = null;
+        if (h) { // close the little gap to the line it was heading for
+          Z.Ink.line(s.fx, s.fy, h.x, h.y, Z.UI.lineSize);
+          s.fx = h.x; s.fy = h.y;
+          s.rec.push({ x: h.x, y: h.y, c: false, ms: performance.now() - s.t0 });
+        }
+        addEnds(s.sx, s.sy); addEnds(s.fx, s.fy);
         if (!composing()) return;
         // how jagged was the whole line? (average bend + corners per 100px)
         var avg = s.daN ? s.daSum / s.daN : 0;
@@ -183,12 +199,22 @@ var Z = window.Z || (window.Z = {});
     },
 
     straight: {
-      down: function (s, x, y) { s.ax = x; s.ay = y; s.bx = x; s.by = y; },
-      move: function (s, x, y) { s.bx = x; s.by = y; },
+      down: function (s, x, y) {
+        var sn = Z.Snap.find(x, y); // magnet: start on the end of the last line
+        if (sn) { x = sn.x; y = sn.y; }
+        s.ax = x; s.ay = y; s.bx = x; s.by = y;
+      },
+      move: function (s, x, y) {
+        var sn = Math.hypot(x - s.ax, y - s.ay) > 20 ? Z.Snap.find(x, y) : null;
+        Z.Snap.hint = sn;
+        s.bx = sn ? sn.x : x; s.by = sn ? sn.y : y;
+      },
       up: function (s) {
+        Z.Snap.hint = null;
         var len = Math.hypot(s.bx - s.ax, s.by - s.ay);
         if (len < 6) return;
         var n = Math.max(2, Math.min(16, Math.round(len / 40)));
+        addEnds(s.ax, s.ay); addEnds(s.bx, s.by);
         anims.push({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, p: 0, drawn: 0, n: n, played: 0, dur: n * 0.085,
           size: Z.UI.lineSize, color: Z.Ink.color, inst: inst() });
         if (composing()) {
@@ -256,11 +282,21 @@ var Z = window.Z || (window.Z = {});
 
   var lastTapToast = 0;
 
+  // remember line ends (with their mirror copies) as magnets for the next line
+  function addEnds(x, y) {
+    var pts = Z.Sym.points(x, y);
+    for (var i = 0; i < pts.length; i++) Z.Snap.addEnd(pts[i].x, pts[i].y);
+  }
+
   // tell what was added to the piece, with which instrument and where
   function announce(what, res) {
     if (!res) return;
     var label = inst();
     Z.INSTRUMENTS.forEach(function (i) { if (i.id === inst()) label = i.label; });
+    if (res.where && res.where.length) {
+      Z.UI.toast("+ " + what + " · " + label + " · " + res.where.join(" → "), 3000);
+      return;
+    }
     var sec = res.sec.toFixed(1).replace(".", ",");
     Z.UI.toast("+ " + what + " · " + label + " · ab Takt " + res.bar + " · " + sec + " Sek.", 2400);
   }
@@ -297,6 +333,9 @@ var Z = window.Z || (window.Z = {});
     try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
     Z.Layers.snapshot();
     Z.Ink.color = Z.Ink.colorFor(Z.UI.inkColor);
+    Z.Snap.coarse = e.pointerType !== "mouse";
+    Z.Snap.hint = null;
+    if (Z.UI.tool === "line" || Z.UI.tool === "straight") Z.Snap.freeze();
     active = { id: e.pointerId, tool: Z.UI.tool };
     Tools[active.tool].down(active, e.clientX, e.clientY);
     document.body.classList.add("drawing");
@@ -358,6 +397,7 @@ var Z = window.Z || (window.Z = {});
       ctx.restore();
     }
     if (active && active.tool === "straight") Tools.straight.preview(active, ctx);
+    if (active) Z.Snap.draw(ctx);
     Z.FX.draw(ctx);
     // brush preview for the mouse
     if (hover && Z.UI.tool === "color" && !active) {

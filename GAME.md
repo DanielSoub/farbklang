@@ -12,8 +12,10 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Ausmalen: Flächen, die von Linien umschlossen sind, füllen sich mit Aquarellfarbe.
 - Linien (frei/gerade) und Muster in allen Farben. Linie = Melodie: oben hoch, unten tief; rund = weich, zackig = rau/stakkato. Farbige Tusche nutzt die Harmonie ihrer Farbe, schwarze Tusche die Farbe darunter.
 - 8 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Handpan, Gong. Das gewählte Instrument gilt für ALLES, was danach gemalt wird (auch Farb-Klänge, Muster). Audio stiehlt bei zu vielen Stimmen die älteste (statt neue Töne zu verschlucken).
+- Magnet (Linie/Gerade, an/aus in der Leiste): Linien rasten an Linien-Enden bzw. der nächsten Linie ein (Ring zeigt das Ziel), damit Flächen geschlossen sind.
+- Mandala-Knopf auch unten in der Leiste (gut fürs Handy).
 - Trommeln-Werkzeug: Punkt-Art in der Leiste wählen (Tiefe Trommel, Tom, Rahmentrommel, Handpan, Holz, Besen, Shaker, Zimbel) – jede Punkt-Art = eigene Trommel, der Punkt sieht aus wie das Symbol. Handpan gestimmt: oben hoch, unten tief. Im Komponieren-Modus werden Taps auf die nächste 16tel quantisiert und loopen alle 2 Takte.
-- Zwei Modi: **Frei** (Klang reagiert live) und **Komponieren** (Loop-Stück): neue Farbe = +2 Takte mit ihrer Harmonie – außer man malt mit der Farbe über Linien/Muster: dann wechseln die Takte dieser Melodien in die Tonart der neuen Farbe (kein neuer Abschnitt); Linie = Melodie (rund legato, zackig stakkato). Malzeit wird Musikzeit: 1 s malen = 0,5 s Melodie, aufs Raster gesetzt (max. 4 Takte, Pausen max. 1 Takt). Melodien werden NACHEINANDER eingereiht (auf volle Schläge); reicht das Stück nicht, wächst es mit der letzten Harmonie (max. 16 Takte), danach beginnt eine neue Schicht von vorn. Gerade = Arpeggio; Perlen = Spieluhr; Bögen = Wellen; Spirale = chromatische Läufe; Blüte = Akkord-Arpeggio; Ringe = tiefe Pulse; ausgemalte Fläche = sanfter Percussion-Rhythmus (groß = tief, klein = Shaker/Clave). Max. 8 Abschnitte, 14 Melodien, 5 Flächen-Rhythmen, 64 Taps; Zeitleiste zeigt Farben + Melodie-Balken; Rückgängig nimmt auch Musik zurück.
+- Zwei Modi: **Frei** (Klang reagiert live) und **Komponieren** (Loop-Stück): neue Farbe = +2 Takte mit ihrer Harmonie – außer man malt mit der Farbe über Linien/Muster: dann wechseln die Takte dieser Melodien in die Tonart der neuen Farbe (kein neuer Abschnitt); Linie = Melodie (rund legato, zackig stakkato). Malzeit wird Musikzeit: 1 s malen = 0,5 s Melodie, aufs Raster gesetzt (max. 4 Takte, Pausen max. 1 Takt). Über einer Farbe gemalt → Melodie spielt in den Takten dieser Farbe; über mehrere Farben → die Melodie wandert: jeder Teil in die Takte seiner Farbe, der letzte Ton klingt als Echo in den nächsten Teil hinüber. Auf leerem Papier werden Melodien NACHEINANDER eingereiht (auf volle Schläge); reicht das Stück nicht, wächst es mit der letzten Harmonie (max. 16 Takte), danach beginnt eine neue Schicht von vorn. Gerade = Arpeggio; Perlen = Spieluhr; Bögen = Wellen; Spirale = chromatische Läufe; Blüte = Akkord-Arpeggio; Ringe = tiefe Pulse; ausgemalte Fläche = sanfter Percussion-Rhythmus (groß = tief, klein = Shaker/Clave). Max. 8 Abschnitte, 14 Melodien, 5 Flächen-Rhythmen, 64 Taps; Zeitleiste zeigt Farben + Melodie-Balken; Rückgängig nimmt auch Musik zurück.
 
 ## Controls
 - Oben links: Frei / Komponieren, darunter aktuelle Harmonie
@@ -30,6 +32,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - `js/brushes.js`: watercolour brush (dry/wet), "let it run", coloured calligraphic ink
 - `js/fill.js`: flood fill of closed areas (ink = walls)
 - `js/patterns.js`: Zentangle patterns (items carry timestamps for composing)
+- `js/snap.js`: Magnet / snapping of lines
 - `js/drums.js`: drum tool (zones, dots, guide)
 - `js/compose.js`: composition mode (sections, sequential melodies, fill beats, recorded taps, scheduler)
 - `js/fx.js`: ripples and floating dust motes

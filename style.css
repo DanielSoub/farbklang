@@ -375,3 +375,6 @@ body.composing #composeBar { display: flex; }
   .dotKind { width: 44px; }
   .dotKind small { font-size: 9px; }
 }
+
+.symChip { display: inline-flex; align-items: center; gap: 5px; }
+.symChip svg { width: 15px; height: 15px; }

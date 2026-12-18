@@ -148,7 +148,30 @@ var Z = window.Z || (window.Z = {});
         }
         this.inkSwatches(sub);
         this.sizeDots(sub, "lineSize", [4, 7, 11]);
+        if (t === "line" || t === "straight") {
+          sub.appendChild(el("span", "sep"));
+          var mag = el("button", "chip" + (Z.Snap.on ? " active" : ""), "Magnet");
+          mag.title = "Linien rasten an Linien-Enden und nahen Linien ein, damit keine Lücken entstehen";
+          mag.addEventListener("click", function () {
+            Z.Snap.on = !Z.Snap.on;
+            self.toast(Z.Snap.on ? "Magnet an: Linien treffen sich ohne Lücke" : "Magnet aus: freies Zeichnen");
+            self.buildSub();
+          });
+          sub.appendChild(mag);
+        }
       }
+      this.symChip(sub);
+    },
+
+    // mirror / mandala, right where you draw (also easy to find on phones)
+    symChip: function (sub) {
+      var self = this, on = Z.Sym.mode > 0;
+      var b = el("button", "chip symChip" + (on ? " active" : ""));
+      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.2"/></svg>' +
+        (on ? Z.SYM_MODES[Z.Sym.mode].label : "Mandala");
+      b.title = "Spiegel / Mandala umschalten";
+      b.addEventListener("click", function () { self.cycleSym(); });
+      sub.appendChild(b);
     },
 
     swatch: function (bg, active, title, onClick) {
@@ -290,6 +313,7 @@ var Z = window.Z || (window.Z = {});
     cycleSym: function () {
       Z.Sym.mode = (Z.Sym.mode + 1) % Z.SYM_MODES.length;
       $("bSym").classList.toggle("on", Z.Sym.mode > 0);
+      this.buildSub();
       this.toast(Z.SYM_MODES[Z.Sym.mode].label);
     },
 
@@ -299,6 +323,7 @@ var Z = window.Z || (window.Z = {});
 
     newCanvas: function () {
       Z.Layers.clear();
+      Z.Snap.clear();
       Z.ColorBrush.clearPending();
       Z.FX.reset();
       if (this.mode === "free") Z.Audio.setHarmony(0);

@@ -180,6 +180,14 @@ var Z = window.Z || (window.Z = {});
       if (pts.length > 4) pts.shift();
       return true;
     },
+    // finish a free-hand line: draw the last little piece up to the finger
+    // (the smoothing only reaches the middle of the last two points)
+    finish: function () {
+      var n = pts.length;
+      if (n < 3) return;
+      var p1 = pts[n - 2], p2 = pts[n - 1];
+      seg({ x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 }, { x: (p1.x * 0.25 + p2.x * 0.75), y: (p1.y * 0.25 + p2.y * 0.75) }, p2, lastW);
+    },
     // straight piece of line from a to b
     line: function (ax, ay, bx, by, sizeIdx) {
       var w = Z.InkSizes[sizeIdx];

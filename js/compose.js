@@ -52,6 +52,69 @@ var Z = window.Z || (window.Z = {});
     return ev;
   }
 
+  function trackLen(tr) {
+    var len = 4;
+    for (var i = 0; i < tr.events.length; i++) len = Math.max(len, tr.events[i].s + Math.max(1, Math.ceil(tr.events[i].d)));
+    return Math.min(MAX_LEN, Math.ceil(len / 4) * 4);
+  }
+
+  // which colour is under each note? -> parts of the melody per colour (null = all on empty paper)
+  function splitByColor(events) {
+    var cols = events.map(function (e) { return Z.Field.at(e.x, e.y); });
+    if (cols.every(function (c) { return c < 0; })) return null;
+    // notes on empty paper belong to the colour before (or after) them
+    var last = -1;
+    for (var i = 0; i < cols.length; i++) { if (cols[i] < 0) cols[i] = last; else last = cols[i]; }
+    for (var j = cols.length - 1; j >= 0; j--) { if (cols[j] < 0) cols[j] = last; else last = cols[j]; }
+    var segs = [];
+    for (var k = 0; k < events.length; k++) {
+      var cur = segs[segs.length - 1];
+      if (cur && cur.c === cols[k]) cur.events.push(events[k]);
+      else segs.push({ c: cols[k], events: [events[k]] });
+    }
+    // tiny parts (a single note at a colour border) join their neighbour
+    for (var m = segs.length - 1; m >= 0 && segs.length > 1 && events.length >= 6; m--) {
+      if (segs[m].events.length >= 2) continue;
+      var into = m > 0 ? segs[m - 1] : segs[m + 1];
+      if (m > 0) into.events = into.events.concat(segs[m].events);
+      else into.events = segs[m].events.concat(into.events);
+      segs.splice(m, 1);
+    }
+    // neighbours with the same colour become one again
+    for (var n = segs.length - 1; n > 0; n--) {
+      if (segs[n].c === segs[n - 1].c) { segs[n - 1].events = segs[n - 1].events.concat(segs[n].events); segs.splice(n, 1); }
+    }
+    return segs;
+  }
+
+  // a part of a melody starts at its first full beat and fits into its 2 bars
+  function rebase(evs) {
+    evs = evs.map(function (e) { var c = {}; for (var k in e) c[k] = e[k]; return c; });
+    var min = Infinity, max = 0;
+    evs.forEach(function (e) { min = Math.min(min, e.s); });
+    var off = Math.floor(min / 4) * 4;
+    evs.forEach(function (e) { e.s -= off; max = Math.max(max, e.s + e.d); });
+    if (max > STEPS - 2) {
+      var f = (STEPS - 2) / max;
+      evs.forEach(function (e) { e.s = Math.round(e.s * f); e.d = Math.max(0.45, e.d * f); });
+    }
+    return evs;
+  }
+
+  // the section (2 bars) of a colour: the one with the fewest melodies yet; a new one if needed
+  function sectionFor(c) {
+    var best = -1, bestN = 1e9;
+    for (var i = 0; i < sections.length; i++) {
+      if (sections[i].h !== c) continue;
+      var n = 0;
+      for (var t = 0; t < tracks.length; t++) if (Math.floor(tracks[t].start / STEPS) === i) n++;
+      if (n < bestN) { bestN = n; best = i; }
+    }
+    if (best >= 0) return best;
+    if (sections.length < MAX_SECTIONS) { sections.push({ h: c }); return sections.length - 1; }
+    return -1;
+  }
+
   function pitch(e, h) {
     if (e.k === "semi") return Z.Music.noteForT(e.t, h, 57, 81) + e.semi;
     if (e.k === "chord") return Z.Music.chordTone(h, e.n, e.o);
@@ -149,13 +212,39 @@ var Z = window.Z || (window.Z = {});
       return { from: from, to: to };
     },
 
-    // put a finished melody into the piece: right after the previous one, on a full beat
+    // put a finished melody into the piece.
+    // Drawn over a colour: it plays in the bars of that colour.
+    // Drawn across several colours: the melody wanders along – each part plays in the bars of
+    // its colour, and the last note of one part rings on as a soft echo into the next colour.
+    // Drawn on empty paper: it goes right after the previous melody.
     place: function (tr) {
       if (!tr.events.length) return null;
-      var len = 4;
-      for (var i = 0; i < tr.events.length; i++) len = Math.max(len, tr.events[i].s + Math.max(1, Math.ceil(tr.events[i].d)));
-      len = Math.min(MAX_LEN, Math.ceil(len / 4) * 4);
-      tr.len = len;
+      var segs = splitByColor(tr.events);
+      if (!segs) return this.placeSeq(tr);
+      var where = [], first = null;
+      for (var i = 0; i < segs.length; i++) {
+        var sg = segs[i], sec = sectionFor(sg.c);
+        var part = { kind: tr.kind, inst: tr.inst, rough: tr.rough, color: tr.color, events: rebase(sg.events) };
+        if (sec < 0) { var r0 = this.placeSeq(part); if (!first) first = r0; continue; }
+        if (i > 0) { // echo of the previous part's last note
+          var prevEv = segs[i - 1].events, le = prevEv[prevEv.length - 1], echo = {};
+          for (var key in le) echo[key] = le[key];
+          echo.s = 0; echo.d = 2; echo.v = 0.26;
+          part.events.forEach(function (e) { e.s += 2; });
+          part.events.unshift(echo);
+        }
+        this.put(part, sec * STEPS, 0);
+        if (!first) first = { bar: sec * 2 + 1, bars: part.len / 16, sec: part.len * this.stepDur() };
+        where.push(Z.PALETTE[sg.c].name + " (Takt " + (sec * 2 + 1) + "–" + (sec * 2 + 2) + ")");
+      }
+      this.changed();
+      if (first) first.where = where;
+      return first;
+    },
+
+    // on empty paper: right after the previous melody, on a full beat
+    placeSeq: function (tr) {
+      var len = trackLen(tr);
       if (!sections.length) sections.push({ h: Z.Audio.harmony, auto: true });
       var start = Math.ceil(cursor / 4) * 4;
       // the piece grows with the last harmony, so the melody fits after the others
@@ -163,9 +252,17 @@ var Z = window.Z || (window.Z = {});
         sections.push({ h: sections[sections.length - 1].h, auto: true });
       }
       if (start + len > this.total()) { start = 0; layer = (layer + 1) % 3; } // full: a new layer from the top
-      tr.start = start;
-      tr.layer = layer;
       cursor = start + len;
+      this.put(tr, start, layer);
+      this.changed();
+      return { bar: Math.floor(start / 16) + 1, bars: len / 16, sec: len * this.stepDur() };
+    },
+
+    put: function (tr, start, lay) {
+      var len = trackLen(tr);
+      tr.len = len;
+      tr.start = start % this.total();
+      tr.layer = lay;
       tr.byStep = [];
       for (var s = 0; s < len; s++) tr.byStep.push([]);
       for (var k = 0; k < tr.events.length; k++) {
@@ -174,8 +271,6 @@ var Z = window.Z || (window.Z = {});
       }
       tracks.push(tr);
       if (tracks.length > 14) tracks.shift();
-      this.changed();
-      return { bar: Math.floor(start / 16) + 1, bars: len / 16, sec: len * this.stepDur() };
     },
 
     addPerc: function (p) {
