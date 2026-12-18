@@ -13,6 +13,8 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Linien (frei/gerade) und Muster in allen Farben. Linie = Melodie: oben hoch, unten tief; Tempo des Malens = Intervalle (langsam = Tonleiter-Schritte, mittel = ohne Halbtöne, schnell = nur Akkordtöne ≥ kleine Terz, weniger Noten); rund = weich, zackig = rau/stakkato. Farbige Tusche nutzt die Harmonie ihrer Farbe, schwarze Tusche die Farbe darunter.
 - Muster (11): Perlen, Bögen, Spirale, Blüte, Ringe + Zentangle-Klassiker Halbmond (Crescent Moon), Blasen (Tipple), Blitz (Static), Geflecht (Hollibaugh), Schnecken (Printemps), Schach (Knightsbridge) – jedes mit eigener Musik.
 - Dunkle Farben aufgehellt: Glut = Mixolydisch ♭6, Indigo = Dorisch m6/9, Pflaume = Moll-Pentatonik m9, Mitternacht = Lydisch-Dominant (Jazz).
+- Kreis-Werkzeug (Taste 7): Mitte antippen, nach außen ziehen (Magnet); Musik = runde Melodie durch den Akkord hinauf und zurück, klein = hoch, groß = tief, mit Swing.
+- Instrumente realistischer (audio.js): Klavier mit 3 Saiten, Helligkeit klingt ab, Hammer; Streicher-Ensemble mit Korpus-Resonanzen, Bogenrauschen, spätem Vibrato; Flöte mit Atem und Chiff; Kalimba mit Zungen-Obertönen und Holzkasten; Glocken mit Metallstab-Obertönen; Glas als geriebenes Kristallglas; Handpan und Gong verfeinert.
 - 8 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Handpan, Gong. Das gewählte Instrument gilt für ALLES, was danach gemalt wird (auch Farb-Klänge, Muster). Audio stiehlt bei zu vielen Stimmen die älteste (statt neue Töne zu verschlucken).
 - Magnet (Linie/Gerade, an/aus in der Leiste): Linien rasten an Linien-Enden bzw. der nächsten Linie ein (Ring zeigt das Ziel), damit Flächen geschlossen sind.
 - Harmonie-Hilfe beim Komponieren (immer an, in compose.js `guide`): Melodien in mittlerer Lage; auf Zählzeiten Akkordtöne; keine Sprünge > Quinte; letzter Ton landet auf Grundton/Quinte; keine Halb-/Ganzton-Reibungen zwischen Stimmen; max. 4 Melodietöne gleichzeitig. Gerade = festes ruhiges Arpeggio-Motiv (rauf/runter je nach Richtung), Perlen = Spieluhr-Ostinato.
@@ -30,7 +32,7 @@ Shared notes for this team and its AI agents. Agents: read this at the start of 
 - Oben links: Frei / Komponieren, darunter aktuelle Harmonie
 - Untere Leiste: Farbe / Ausmalen / Linie / Gerade / Muster / Trommeln (+ Farben, Muster-Arten, Größe, Nass mischen, Verlaufen lassen); im Komponieren-Modus Zeitleiste, Play/Pause, Tempo
 - Oben rechts: Instrument, Spiegel/Mandala, Rückgängig, Neue Leinwand, Speichern, Klang an/aus, Hilfe
-- PC-Tasten: 1–6 Werkzeuge, M Spiegel, Strg+Z Rückgängig, Leertaste Play/Pause (Komponieren)
+- PC-Tasten: 1–7 Werkzeuge, M Spiegel, Strg+Z Rückgängig, Leertaste Play/Pause (Komponieren)
 
 ## Files
 - `index.html`: page, UI markup, script order

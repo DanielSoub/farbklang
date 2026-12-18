@@ -248,6 +248,43 @@ var Z = window.Z || (window.Z = {});
       }
     },
 
+    // circle: finger on the centre, drag outwards for the size
+    circle: {
+      down: function (s, x, y) {
+        var sn = Z.Snap.find(x, y);
+        if (sn) { x = sn.x; y = sn.y; }
+        s.cx = x; s.cy = y; s.r = 0;
+      },
+      move: function (s, x, y) {
+        var r = Math.hypot(x - s.cx, y - s.cy);
+        var sn = r > 20 ? Z.Snap.find(x, y) : null; // magnet: the edge just touches a nearby line
+        Z.Snap.hint = sn;
+        s.r = sn ? Math.hypot(sn.x - s.cx, sn.y - s.cy) : r;
+      },
+      up: function (s) {
+        Z.Snap.hint = null;
+        if (s.r < 6) return;
+        var n = Math.max(5, Math.min(14, Math.round(s.r / 14)));
+        anims.push({ circle: true, cx: s.cx, cy: s.cy, r: s.r, p: 0, drawn: 0, n: n, played: 0, dur: n * 0.08,
+          size: Z.UI.lineSize, color: Z.Ink.color, inst: inst() });
+        if (composing()) announce("Kreis-Melodie", Z.Compose.fromCircle(s.cx, s.cy, s.r, inst(), trackColor()));
+        else logFree({ type: "circle", cx: s.cx, cy: s.cy, r: s.r, inst: inst(), color: trackColor() });
+      },
+      preview: function (s, ctx) {
+        if (s.r < 2) return;
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = "rgba(29,26,36,0.45)";
+        ctx.lineWidth = 1.2;
+        var pc = Z.Sym.points(s.cx, s.cy);
+        for (var i = 0; i < pc.length; i++) {
+          ctx.globalAlpha = i === 0 ? 1 : 0.4;
+          ctx.beginPath(); ctx.arc(pc[i].x, pc[i].y, s.r, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    },
+
     pattern: {
       down: function (s, x, y) {
         followHarmony(x, y);
@@ -315,6 +352,7 @@ var Z = window.Z || (window.Z = {});
       freeLog.forEach(function (e) {
         if (e.type === "line") { if (C.fromLine(e.rec, e.rough, e.inst, e.color)) mel++; }
         else if (e.type === "straight") { if (C.fromStraight(e.ax, e.ay, e.bx, e.by, e.inst, e.color)) mel++; }
+        else if (e.type === "circle") { if (C.fromCircle(e.cx, e.cy, e.r, e.inst, e.color)) mel++; }
         else if (e.type === "pattern") { if (C.fromPattern(e.sum, e.inst, e.color)) mel++; }
         else if (e.type === "fill") { C.fromFill(e.frac, e.idx, e.x, e.y); rhy++; }
       });
@@ -347,10 +385,29 @@ var Z = window.Z || (window.Z = {});
     Z.UI.toast("+ " + what + " · " + label + " · ab Takt " + res.bar + " · " + sec + " Sek.", 2400);
   }
 
+  // a circle draws itself from the top, clockwise; its notes climb through the chord and come back
+  function updateCircle(a) {
+    var a0 = -Math.PI / 2 + a.drawn * Math.PI * 2, a1 = -Math.PI / 2 + a.p * Math.PI * 2;
+    var keep = Z.Ink.color;
+    Z.Ink.color = a.color;
+    Z.Ink.path(function (c) { c.arc(a.cx, a.cy, a.r, a0, a1 + 0.01); }, a.size);
+    Z.Ink.color = keep;
+    a.drawn = a.p;
+    var o = a.r < 60 ? 2 : a.r < 150 ? 1 : 0;
+    while (a.played < a.n && a.p >= a.played / a.n) {
+      var k = a.played, half = Math.floor(a.n / 2), step = k <= half ? k : a.n - k;
+      var ang = -Math.PI / 2 + k / a.n * Math.PI * 2, nx = a.cx + Math.cos(ang) * a.r, ny = a.cy + Math.sin(ang) * a.r;
+      Z.Audio.play(a.inst, Z.Music.chordTone(Z.Audio.harmony, step, o), { pan: pan(nx), vel: 0.45, rough: 0.1, dur: 0.4 });
+      rippleAll(nx, ny, 0.7);
+      a.played++;
+    }
+  }
+
   function updateAnims(dt) {
     for (var i = anims.length - 1; i >= 0; i--) {
       var a = anims[i];
       a.p = Math.min(1, a.p + dt / a.dur);
+      if (a.circle) { updateCircle(a); if (a.p >= 1) anims.splice(i, 1); continue; }
       var x0 = a.ax + (a.bx - a.ax) * a.drawn, y0 = a.ay + (a.by - a.ay) * a.drawn;
       var x1 = a.ax + (a.bx - a.ax) * a.p, y1 = a.ay + (a.by - a.ay) * a.p;
       var keep = Z.Ink.color;
@@ -381,7 +438,7 @@ var Z = window.Z || (window.Z = {});
     Z.Ink.color = Z.Ink.colorFor(Z.UI.inkColor);
     Z.Snap.coarse = e.pointerType !== "mouse";
     Z.Snap.hint = null;
-    if (Z.UI.tool === "line" || Z.UI.tool === "straight") Z.Snap.freeze();
+    if (Z.UI.tool === "line" || Z.UI.tool === "straight" || Z.UI.tool === "circle") Z.Snap.freeze();
     active = { id: e.pointerId, tool: Z.UI.tool };
     Tools[active.tool].down(active, e.clientX, e.clientY);
     document.body.classList.add("drawing");
@@ -443,6 +500,7 @@ var Z = window.Z || (window.Z = {});
       ctx.restore();
     }
     if (active && active.tool === "straight") Tools.straight.preview(active, ctx);
+    if (active && active.tool === "circle") Tools.circle.preview(active, ctx);
     if (active) Z.Snap.draw(ctx);
     Z.FX.draw(ctx);
     // brush preview for the mouse

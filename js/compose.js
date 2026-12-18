@@ -223,7 +223,7 @@ var Z = window.Z || (window.Z = {});
   //  accent  – only stresses, the rhythm itself stays
   // plus stresses on bar / beat / off-beat and a tiny human looseness.
   var GROOVE = { perlen: "swing", boegen: "dotted", spirale: "accent", bluete: "swing", ringe: "accent",
-    halbmond: "dotted", blasen: "sync", blitz: "sync", geflecht: "accent", schnecken: "swing", schach: "accent" };
+    halbmond: "dotted", blasen: "sync", blitz: "sync", geflecht: "accent", schnecken: "swing", schach: "accent", kreis: "swing" };
   function grooveStyle(tr) {
     if (GROOVE[tr.kind]) return GROOVE[tr.kind];
     if (tr.rough > 0.42) return "sync";              // jagged line: pushing, syncopated
@@ -582,6 +582,20 @@ var Z = window.Z || (window.Z = {});
         ev.push({ s: j * 2, k: "chord", n: Math.max(0, figure[j]), o: o, d: j === figure.length - 1 ? 6 : 2, v: j === 0 ? 0.58 : 0.46, x: x, y: y });
       }
       return this.place({ kind: "gerade", inst: inst, rough: 0.25, color: color, events: ev });
+    },
+
+    // a circle: a round melody – up through the chord and back down, swinging gently.
+    // Small circles sound high, big ones low; drawn high on the sheet = a bit higher.
+    fromCircle: function (cx, cy, r, inst, color) {
+      var n = clamp(Math.round(r / 14), 5, 12), ev = [], half = Math.floor(n / 2);
+      var o = r < 60 ? 2 : r < 150 ? 1 : 0;
+      if (tOf(cy) > 0.62 && o < 2) o++;
+      for (var i = 0; i <= n; i++) {
+        var k = i <= half ? i : n - i, ang = -Math.PI / 2 + i / n * Math.PI * 2;
+        ev.push({ s: i * 2, k: "chord", n: k, o: o, d: i === n ? 4 : 2, v: i === 0 || i === half ? 0.56 : 0.44,
+          x: cx + Math.cos(ang) * r, y: cy + Math.sin(ang) * r });
+      }
+      return this.place({ kind: "kreis", inst: inst, rough: 0.12, color: color, events: ev });
     },
 
     // patterns (items = [{x, y, ms}]): each has its own musical character

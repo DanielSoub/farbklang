@@ -92,6 +92,7 @@ var Z = window.Z || (window.Z = {});
         if (e.code === "Digit4") self.setTool("straight");
         if (e.code === "Digit5") self.setTool("pattern");
         if (e.code === "Digit6") self.setTool("drum");
+        if (e.code === "Digit7") self.setTool("circle");
         if (e.code === "KeyM") self.cycleSym();
         if (e.code === "Space" && self.mode === "compose") { e.preventDefault(); self.togglePlay(); }
       });
@@ -173,7 +174,7 @@ var Z = window.Z || (window.Z = {});
         }
         this.inkSwatches(sub);
         this.sizeDots(sub, "lineSize", [4, 7, 11]);
-        if (t === "line" || t === "straight") {
+        if (t === "line" || t === "straight" || t === "circle") {
           sub.appendChild(el("span", "sep"));
           var mag = el("button", "chip" + (Z.Snap.on ? " active" : ""), "Magnet");
           mag.title = "Linien rasten an Linien-Enden und nahen Linien ein, damit keine Lücken entstehen";

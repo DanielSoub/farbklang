@@ -341,7 +341,7 @@ body.composing #composeBar { display: flex; }
   #tools button small { font-size: 10px !important; }
 }
 @media (max-width: 620px) {
-  #tools button { width: 52px; }
+  #tools button { width: 47px; }
   #tools { gap: 2px; }
   #instName { font-size: 12px; }
   #cInfo { display: none; }
@@ -432,3 +432,8 @@ body.minimized #top, body.minimized #topLeft, body.minimized #instPanel { opacit
 .opac span { text-align: right; }
 .opac input { width: 110px; accent-color: #5e3a70; }
 @media (max-width: 620px) { .opac input { width: 90px; } }
+@media (max-width: 380px) {
+  #tools button { width: 44px; }
+  #tools button small { font-size: 9px !important; }
+  #tools button svg, .ic-color { width: 20px; height: 20px; }
+}

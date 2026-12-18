@@ -130,137 +130,212 @@ var Z = window.Z || (window.Z = {});
     return { g: g, oscs: oscs };
   }
 
-  // ---------------- instruments ----------------
-  // every instrument: fn(midi, o) with o = { when, dur, vel, pan, rough }
-
   var INST = {};
 
-  // the original glassy synth voice: rough = brighter, shorter, buzzier
+  // ---- helpers for more natural instruments ----
+  var waves = {};
+  // a waveform made of harmonics with the given strengths (cached)
+  function pwave(key, amps) {
+    if (waves[key]) return waves[key];
+    var re = new Float32Array(amps.length + 1), im = new Float32Array(amps.length + 1);
+    for (var i = 0; i < amps.length; i++) im[i + 1] = amps[i];
+    waves[key] = ac.createPeriodicWave(re, im, { disableNormalization: false });
+    return waves[key];
+  }
+  function wosc(key, amps, freq, to, t, stop) {
+    var o = ac.createOscillator();
+    o.setPeriodicWave(pwave(key, amps));
+    o.frequency.value = freq;
+    if (to) o.connect(to);
+    o.start(t); o.stop(stop);
+    return o;
+  }
+  // a short burst of filtered noise (hammer, breath, click, bow)
+  function burst(to, t, len, type, freq, q, level) {
+    var g = gain(0, filter(type, freq, q, to));
+    noiseSrc(g, t, t + len + 0.05);
+    g.gain.setValueAtTime(level, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    return g;
+  }
+  // vibrato that starts gently after a moment, like a real player
+  function lateVibrato(target, t, end, rate, cents, delay) {
+    var lfo = osc("sine", rate, null, t, end);
+    var depth = gain(0);
+    lfo.connect(depth);
+    depth.gain.setValueAtTime(0, t);
+    depth.gain.setValueAtTime(0, t + delay);
+    depth.gain.linearRampToValueAtTime(cents, t + delay + 0.6);
+    for (var i = 0; i < target.length; i++) depth.connect(target[i].detune);
+  }
+  function clamp01(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  // ---------------- instruments ----------------
+  // every instrument: fn(midi, o) with o = { t, dur, vel, pan, rough }
+
+  // Glass: a rubbed crystal glass – a pure tone that swells in, shimmering softly
   INST.glas = function (m, o) {
-    var r = o.rough, t = o.t, f = mtof(m), v = o.vel * 0.2;
-    var attack = 0.004 + 0.07 * (1 - r);
-    var rel = 0.35 + 2.4 * (1 - r);
-    var env = gain(0, route(o.pan, 0.45 + (1 - r) * 0.35, 0.22 + r * 0.15));
-    var cut = 1100 + r * 3800;
-    var filt = filter("lowpass", cut, 0.8 + r * 7, env);
-    filt.frequency.setValueAtTime(cut * 1.8, t);
-    filt.frequency.exponentialRampToValueAtTime(Math.max(200, cut * 0.5), t + attack + rel * 0.6);
-    var end = t + attack + rel + 0.3;
-    var o1 = osc("sine", f, gain(1 - r * 0.6, filt), t, end);
-    var o2 = osc("sawtooth", f, gain(0.05 + r * 0.45, filt), t, end);
-    o2.detune.value = (Math.random() - 0.5) * 14 * r;
-    osc("sine", f * 2, gain(0.18 * (1 - r), filt), t, end);
+    var t = o.t, f = mtof(m), r = o.rough, v = o.vel;
+    var attack = 0.03 + 0.22 * (1 - r), hold = o.dur || (0.3 + (1 - r) * 0.8);
+    var end = t + attack + hold + 3;
+    var env = gain(0, route(o.pan, 0.75, 0.25));
+    var shimmer = gain(1, env);
+    var trem = osc("sine", 5.2 + Math.random(), null, t, end), tg = gain(0.06);
+    trem.connect(tg); tg.connect(shimmer.gain);
+    var a = osc("sine", f, shimmer, t, end);
+    osc("sine", f * 1.0018, gain(0.5, shimmer), t, end);   // a second glass, slightly apart: soft beating
+    osc("sine", f * 2.005, gain(0.1, shimmer), t, end);
+    osc("sine", f * 3.01, gain(0.035 + r * 0.05, shimmer), t, end);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(v, t + attack);
-    env.gain.setTargetAtTime(0, t + attack, rel / 4);
-    voice(o1);
+    env.gain.linearRampToValueAtTime(v * 0.13, t + attack);
+    env.gain.setTargetAtTime(v * 0.1, t + attack, 0.3);
+    env.gain.setTargetAtTime(0, t + attack + hold, 0.5 + (1 - r) * 0.5);
+    voice(a);
   };
 
-  // soft felt piano: a few harmonics that fade at different speeds
+  // Felt piano: three slightly detuned strings, bright at the hammer stroke and warmer as it rings,
+  // a fast first decay and a long soft tail, a little wooden body and hammer noise
   INST.klavier = function (m, o) {
-    var t = o.t, f = mtof(m), r = o.rough;
-    var bright = Math.max(0.4, 1 - (m - 60) / 50);
-    var out = route(o.pan, 0.55, 0.12);
-    var lp = filter("lowpass", 2200 + r * 2500, 0.5, out);
-    var sum = gain(o.vel * 0.13, lp);
-    var amps = [1, 0.45, 0.22, 0.1, 0.05];
-    var end = t + 4.5;
+    var t = o.t, f = mtof(m), v = o.vel, r = o.rough;
+    var low = clamp01((72 - m) / 30, 0, 1);              // low notes ring longer
+    var tail = 1.2 + low * 2.6;
+    var end = t + (o.dur ? Math.min(o.dur + 1.5, tail * 3) : tail * 3) + 0.3;
+    var out = route(o.pan, 0.5, 0.08);
+    var body = filter("peaking", 240, 1, out); body.gain.value = 4;
+    var lp = filter("lowpass", 1000, 0.5, body);
+    var bright = Math.min(9000, f * (5 + v * 9 + r * 6));
+    lp.frequency.setValueAtTime(bright, t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(380, f * 1.6), t + 0.6 + tail * 0.8);
+    var amp = gain(0, lp);
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(v * 0.2, t + 0.004);
+    amp.gain.setTargetAtTime(v * 0.08, t + 0.006, 0.16);      // quick first fall
+    amp.gain.setTargetAtTime(0, t + 0.35, tail / 2.6);        // long soft tail
+    if (o.dur) amp.gain.setTargetAtTime(0, t + o.dur + 0.25, 0.22); // damper
+    var harm = [1, 0.62, 0.38, 0.27, 0.18, 0.13, 0.09, 0.07, 0.05, 0.035, 0.025, 0.018];
     var first = null;
-    for (var k = 0; k < amps.length; k++) {
-      var g = gain(0, sum);
-      var tau = (1.3 - k * 0.2) * bright * (1 - r * 0.6);
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(amps[k], t + 0.005);
-      g.gain.setTargetAtTime(0, t + 0.005, Math.max(0.05, tau));
-      if (o.dur) g.gain.setTargetAtTime(0, t + o.dur + 0.2, 0.25); // damper
-      var ok = osc("sine", f * (k + 1) * (1 + k * 0.0008), g, t, end);
-      if (k === 0) { first = ok; osc("sine", f * 1.0015, g, t, end); } // second string, slightly detuned
-    }
-    // a whisper of felt hammer
-    var hn = gain(0, filter("bandpass", f * 3, 1, sum));
-    noiseSrc(hn, t, t + 0.06);
-    hn.gain.setValueAtTime(0.25, t);
-    hn.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    [-1.6, 0.2, 1.9].forEach(function (c) {
+      var s = wosc("piano", harm, f, gain(0.34, amp), t, end);
+      s.detune.value = c;
+      if (!first) first = s;
+    });
+    burst(out, t, 0.035, "bandpass", Math.min(4200, f * 5), 0.8, v * 0.05); // felt hammer
+    burst(out, t, 0.08, "lowpass", 180, 0.7, v * 0.06);                    // soft thump of the key
     voice(first);
   };
 
-  // warm string section: detuned saws, slow bow attack, gentle vibrato
+  // Strings: a small section (several players, slightly apart), slow bow, the body of the
+  // instrument (resonances), a little bow noise and a vibrato that comes in after a moment
   INST.streicher = function (m, o) {
-    var t = o.t, f = mtof(m), r = o.rough;
-    var dur = o.dur || (0.6 + (1 - r) * 1.2);
-    var attack = 0.05 + 0.4 * (1 - r);
-    var rel = 0.4 + 0.9 * (1 - r);
-    var end = t + attack + dur + rel * 3;
-    var env = gain(0, route(o.pan, 0.85, 0.1));
-    var lp = filter("lowpass", 1300 + r * 1800, 0.4, env);
-    var vib = osc("sine", 5.2, null, t, end);
-    var vibG = gain(7);
-    vib.connect(vibG);
-    var first = null;
-    [-9, 0, 8].forEach(function (det) {
-      var s = osc("sawtooth", f, gain(0.33, lp), t, end);
-      s.detune.value = det;
-      vibG.connect(s.detune);
+    var t = o.t, f = mtof(m), r = o.rough, v = o.vel;
+    var dur = o.dur || (0.6 + (1 - r) * 1.3);
+    var attack = 0.06 + 0.45 * (1 - r);
+    var rel = 0.35 + 0.8 * (1 - r);
+    var end = t + attack + dur + rel * 4;
+    var env = gain(0, route(o.pan, 0.85, 0.08));
+    var lp = filter("lowpass", 2600 + r * 1500, 0.5, env);
+    var f3 = filter("peaking", 2700, 1.4, lp); f3.gain.value = 3;
+    var f2 = filter("peaking", 1050, 1.2, f3); f2.gain.value = 3;
+    var f1 = filter("peaking", 290, 1.1, f2); f1.gain.value = 5;
+    var hp = filter("highpass", 110, 0.6, f1);
+    var players = [], first = null;
+    [-11, -4, 3, 9].forEach(function (c) {
+      var s = osc("sawtooth", f, gain(0.22, hp), t, end);
+      s.detune.value = c + (Math.random() - 0.5) * 4;
+      // each player drifts a tiny bit
+      var dr = osc("sine", 0.2 + Math.random() * 0.3, null, t, end), dg = gain(3);
+      dr.connect(dg); dg.connect(s.detune);
+      players.push(s);
       if (!first) first = s;
     });
+    lateVibrato(players, t, end, 5.4, 11, 0.3);
+    var bow = gain(0, filter("bandpass", Math.min(5000, f * 3), 1.5, env));
+    noiseSrc(bow, t, end);
+    bow.gain.setValueAtTime(0, t);
+    bow.gain.linearRampToValueAtTime(0.05 + r * 0.05, t + attack * 0.6);
+    bow.gain.setTargetAtTime(0.015, t + attack, 0.3);
+    bow.gain.setTargetAtTime(0, t + attack + dur, rel);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.19, t + attack);
+    env.gain.linearRampToValueAtTime(v * 0.13, t + attack);
+    env.gain.setTargetAtTime(v * 0.11, t + attack, 0.5);
     env.gain.setTargetAtTime(0, t + attack + dur, rel);
     voice(first);
   };
 
-  // breathy flute: sine plus filtered air
+  // Flute: a soft hollow tone, lots of breath, a little "chiff" when the note starts,
+  // and a gentle vibrato that sets in late
   INST.floete = function (m, o) {
-    var t = o.t, f = mtof(m), r = o.rough;
+    var t = o.t, f = mtof(m), r = o.rough, v = o.vel;
     var dur = o.dur || (0.4 + (1 - r) * 0.9);
-    var attack = 0.03 + 0.12 * (1 - r);
-    var end = t + attack + dur + 2;
-    var env = gain(0, route(o.pan, 0.75, 0.3));
-    var vib = osc("sine", 4.6, null, t, end);
-    var vibG = gain(9);
-    vib.connect(vibG);
-    var a = osc("sine", f, gain(1, env), t, end);
-    vibG.connect(a.detune);
-    osc("sine", f * 2, gain(0.08, env), t, end);
-    noiseSrc(gain(0.05, filter("bandpass", f * 2, 1.2, env)), t, end);
+    var attack = 0.05 + 0.1 * (1 - r);
+    var end = t + attack + dur + 1.6;
+    var env = gain(0, route(o.pan, 0.75, 0.28));
+    var tone = wosc("flute", [1, 0.28, 0.1, 0.045, 0.02], f, gain(1, env), t, end);
+    lateVibrato([tone], t, end, 4.8, 9, 0.25);
+    var trem = osc("sine", 4.8, null, t, end), tg = gain(0.04);
+    trem.connect(tg); tg.connect(env.gain);
+    var breath = gain(0, filter("bandpass", f, 3, env));
+    noiseSrc(breath, t, end);
+    breath.gain.setValueAtTime(0, t);
+    breath.gain.linearRampToValueAtTime(0.32, t + attack);
+    breath.gain.setTargetAtTime(0.18, t + attack, 0.2);
+    var air = gain(0, filter("highpass", 3500, 0.5, env));
+    noiseSrc(air, t, end);
+    air.gain.setValueAtTime(0.05, t);
+    air.gain.setTargetAtTime(0.02, t + attack, 0.2);
+    burst(env, t, 0.03, "bandpass", Math.min(6000, f * 2.5), 2, 0.5);  // chiff
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.19, t + attack);
-    env.gain.setTargetAtTime(0, t + attack + dur, 0.25);
-    voice(a);
+    env.gain.linearRampToValueAtTime(v * 0.2, t + attack);
+    env.gain.setTargetAtTime(v * 0.17, t + attack, 0.3);
+    env.gain.setTargetAtTime(0, t + attack + dur, 0.18);
+    voice(tone);
   };
 
-  // kalimba-like pluck
+  // Kalimba: a plucked metal tine on a little wooden box – a clean tone with short,
+  // high overtones that vanish fast, a soft click and the hollow box
   INST.kalimba = function (m, o) {
-    var t = o.t, f = mtof(m);
-    var env = gain(0, route(o.pan, 0.6, 0.3));
-    var a = osc("sine", f, env, t, t + 2.5);
-    var bg = gain(0.25, env);
-    osc("triangle", f * 2.01, bg, t, t + 2.5);
-    bg.gain.setValueAtTime(0.25, t);
-    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    var t = o.t, f = mtof(m), v = o.vel, r = o.rough;
+    var out = route(o.pan, 0.55, 0.28);
+    var box = filter("peaking", 520, 1.3, out); box.gain.value = 5;
+    var env = gain(0, box);
+    var a = osc("sine", f, env, t, t + 3);
+    a.frequency.setValueAtTime(f * 1.006, t);
+    a.frequency.exponentialRampToValueAtTime(f, t + 0.05);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.21, t + 0.003);
-    env.gain.setTargetAtTime(0, t + 0.003, 0.35 * (1 - o.rough * 0.6));
+    env.gain.linearRampToValueAtTime(v * 0.24, t + 0.002);
+    env.gain.setTargetAtTime(0, t + 0.002, 0.45 * (1 - r * 0.5));
+    [[5.95, 0.22, 0.05], [16.4, 0.08, 0.018], [2.0, 0.06, 0.3]].forEach(function (p) {
+      if (f * p[0] > 15000) return;
+      var g = gain(0, out);
+      osc("sine", f * p[0], g, t, t + 1);
+      g.gain.setValueAtTime(v * p[1] * 0.24, t);
+      g.gain.setTargetAtTime(0, t + 0.001, p[2]);
+    });
+    burst(out, t, 0.012, "highpass", 2500, 0.7, v * 0.05);  // fingernail click
     voice(a);
   };
 
-  // glassy FM bell
+  // Bells (glockenspiel / celesta): a struck metal bar – its overtones are not whole multiples
+  // (2.76×, 5.4×, 8.9×), the high ones fade quickly, a bright strike at the start
   INST.glocken = function (m, o) {
-    var t = o.t, f = mtof(m);
-    var env = gain(0, route(o.pan, 0.9, 0.35));
-    var car = osc("sine", f, env, t, t + 5);
-    var mod = osc("sine", f * 3.5, null, t, t + 5);
-    var modG = gain(f * 1.8);
-    modG.gain.setValueAtTime(f * 1.8, t);
-    modG.gain.exponentialRampToValueAtTime(1, t + 2);
-    mod.connect(modG); modG.connect(car.frequency);
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.13, t + 0.006);
-    env.gain.setTargetAtTime(0, t + 0.006, 1.1 * (1 - o.rough * 0.5));
-    voice(car);
+    var t = o.t, f = mtof(m), v = o.vel, r = o.rough;
+    var out = route(o.pan, 0.85, 0.32);
+    var parts = [[1, 1, 1.5], [2.76, 0.4, 0.5], [5.4, 0.2, 0.22], [8.93, 0.09, 0.1]];
+    var first = null;
+    for (var k = 0; k < parts.length; k++) {
+      if (f * parts[k][0] > 16000) continue;
+      var g = gain(0, out);
+      var s = osc("sine", f * parts[k][0], g, t, t + 5);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v * 0.12 * parts[k][1], t + 0.002);
+      g.gain.setTargetAtTime(0, t + 0.002, parts[k][2] * (1 - r * 0.5));
+      if (!first) first = s;
+    }
+    burst(out, t, 0.01, "bandpass", Math.min(9000, f * 6), 1, v * 0.04);  // mallet strike
+    voice(first);
   };
 
-  // gong / singing bowl: inharmonic partials that bloom and slowly fade
+  // Gong / singing bowl: inharmonic partials that bloom and slowly fade, with a soft metallic wash
   INST.gong = function (m, o) {
     var t = o.t;
     while (m > 62) m -= 12;
@@ -283,33 +358,38 @@ var Z = window.Z || (window.Z = {});
       var x = osc("sine", f * ratios[k], g, t, t + len + 1);
       x.frequency.setValueAtTime(f * ratios[k] * 1.006, t);
       x.frequency.exponentialRampToValueAtTime(f * ratios[k], t + 1.5);
-      // slow beating
-      osc("sine", f * ratios[k] * 1.0025, gain(0.35, g), t, t + len + 1);
+      osc("sine", f * ratios[k] * 1.0025, gain(0.35, g), t, t + len + 1); // slow beating
       if (!first) first = x;
     }
+    var wash = gain(0, filter("bandpass", 3200, 0.8, out));
+    noiseSrc(wash, t, t + 4);
+    wash.gain.setValueAtTime(0, t);
+    wash.gain.linearRampToValueAtTime(o.vel * 0.012, t + 0.3);
+    wash.gain.setTargetAtTime(0, t + 0.4, 0.9);
     voice(first);
   };
 
-  // handpan: round steel tone (fundamental, octave and a soft fifth above), a gentle hand thump
+  // Handpan: a round steel note – fundamental, octave and a fifth above tuned in, struck softly
+  // with the hand; a gentle "breathing" from two close partials, the hollow body underneath
   INST.handpan = function (m, o) {
-    var t = o.t, f = mtof(m), r = o.rough;
+    var t = o.t, f = mtof(m), r = o.rough, v = o.vel;
     var out = route(o.pan, 0.7, 0.2);
-    var lp = filter("lowpass", 1900 + r * 2000, 0.6, out);
-    var sum = gain(o.vel * 0.2, lp);
-    var parts = [[1, 1, 1.7], [2, 0.45, 1.0], [3, 0.18, 0.55], [4.03, 0.06, 0.3]]; // ratio, level, decay
+    var bodyf = filter("peaking", Math.max(120, f * 0.5), 1.5, out); bodyf.gain.value = 4;
+    var lp = filter("lowpass", 1, 0.6, bodyf);
+    lp.frequency.setValueAtTime(2600 + r * 2000, t);
+    lp.frequency.setTargetAtTime(1200, t + 0.05, 0.6);
+    var sum = gain(v * 0.2, lp);
+    var parts = [[1, 1, 2.0], [1.0021, 0.35, 2.0], [2, 0.42, 1.1], [3, 0.16, 0.6], [4.03, 0.05, 0.3]];
     var first = null;
     for (var k = 0; k < parts.length; k++) {
       var g = gain(0, sum);
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(parts[k][1], t + 0.008);
-      g.gain.setTargetAtTime(0, t + 0.008, parts[k][2] * (1 - r * 0.5) / 2.2);
-      var x = osc("sine", f * parts[k][0], g, t, t + 3.5);
+      g.gain.linearRampToValueAtTime(parts[k][1], t + 0.012);
+      g.gain.setTargetAtTime(0, t + 0.012, parts[k][2] * (1 - r * 0.5) / 2.2);
+      var x = osc("sine", f * parts[k][0], g, t, t + 4);
       if (!first) first = x;
     }
-    var th = gain(0, sum);
-    osc("sine", f * 0.5, th, t, t + 0.2);
-    th.gain.setValueAtTime(0.45, t);
-    th.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    burst(sum, t, 0.06, "lowpass", 300, 0.7, 0.35); // soft hand
     voice(first);
   };
 
