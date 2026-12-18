@@ -8,10 +8,11 @@ var Z = window.Z || (window.Z = {});
   var dry, revSend, dlySend, padFilter, padBus, lfo, lfoGain, master;
   var pads = [];
   var current = -1;
-  var voices = 0;
+  var live = [];        // sounding voices, oldest first
+  var lastOut = null;   // output node of the voice being built
   var muted = false;
   var noiseBuf = null;
-  var MAX_VOICES = 44;
+  var MAX_VOICES = 56;
 
   function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 
@@ -74,15 +75,32 @@ var Z = window.Z || (window.Z = {});
     node.connect(dry);
     if (rev) node.connect(gain(rev, revSend));
     if (dly) node.connect(gain(dly, dlySend));
+    lastOut = input;
     return input;
   }
 
-  // count voices so phones don't get overloaded
+  // keep track of sounding voices. When there are too many, the OLDEST one fades out
+  // quickly, so a new note is never swallowed (it used to be dropped).
   function voice(node) {
-    voices++;
-    node.onended = function () { voices--; };
+    var v = { out: lastOut };
+    live.push(v);
+    node.onended = function () { var i = live.indexOf(v); if (i >= 0) live.splice(i, 1); };
   }
-  function busy() { return !ac || voices > MAX_VOICES; }
+  function makeRoom() {
+    while (live.length >= MAX_VOICES) {
+      var v = live.shift();
+      if (!v.out) continue;
+      var t = ac.currentTime;
+      v.out.gain.cancelScheduledValues(t);
+      v.out.gain.setValueAtTime(v.out.gain.value, t);
+      v.out.gain.setTargetAtTime(0, t, 0.05);
+    }
+  }
+  function busy() {
+    if (!ac) return true;
+    makeRoom();
+    return false;
+  }
 
   function makePad(h) {
     var t = ac.currentTime;
@@ -186,7 +204,7 @@ var Z = window.Z || (window.Z = {});
       if (!first) first = s;
     });
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.075, t + attack);
+    env.gain.linearRampToValueAtTime(o.vel * 0.19, t + attack);
     env.gain.setTargetAtTime(0, t + attack + dur, rel);
     voice(first);
   };
@@ -206,7 +224,7 @@ var Z = window.Z || (window.Z = {});
     osc("sine", f * 2, gain(0.08, env), t, end);
     noiseSrc(gain(0.05, filter("bandpass", f * 2, 1.2, env)), t, end);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.12, t + attack);
+    env.gain.linearRampToValueAtTime(o.vel * 0.19, t + attack);
     env.gain.setTargetAtTime(0, t + attack + dur, 0.25);
     voice(a);
   };
@@ -221,7 +239,7 @@ var Z = window.Z || (window.Z = {});
     bg.gain.setValueAtTime(0.25, t);
     bg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.17, t + 0.003);
+    env.gain.linearRampToValueAtTime(o.vel * 0.21, t + 0.003);
     env.gain.setTargetAtTime(0, t + 0.003, 0.35 * (1 - o.rough * 0.6));
     voice(a);
   };
@@ -237,7 +255,7 @@ var Z = window.Z || (window.Z = {});
     modG.gain.exponentialRampToValueAtTime(1, t + 2);
     mod.connect(modG); modG.connect(car.frequency);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(o.vel * 0.09, t + 0.006);
+    env.gain.linearRampToValueAtTime(o.vel * 0.13, t + 0.006);
     env.gain.setTargetAtTime(0, t + 0.006, 1.1 * (1 - o.rough * 0.5));
     voice(car);
   };
@@ -272,8 +290,42 @@ var Z = window.Z || (window.Z = {});
     voice(first);
   };
 
+  // handpan: round steel tone (fundamental, octave and a soft fifth above), a gentle hand thump
+  INST.handpan = function (m, o) {
+    var t = o.t, f = mtof(m), r = o.rough;
+    var out = route(o.pan, 0.7, 0.2);
+    var lp = filter("lowpass", 1900 + r * 2000, 0.6, out);
+    var sum = gain(o.vel * 0.2, lp);
+    var parts = [[1, 1, 1.7], [2, 0.45, 1.0], [3, 0.18, 0.55], [4.03, 0.06, 0.3]]; // ratio, level, decay
+    var first = null;
+    for (var k = 0; k < parts.length; k++) {
+      var g = gain(0, sum);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(parts[k][1], t + 0.008);
+      g.gain.setTargetAtTime(0, t + 0.008, parts[k][2] * (1 - r * 0.5) / 2.2);
+      var x = osc("sine", f * parts[k][0], g, t, t + 3.5);
+      if (!first) first = x;
+    }
+    var th = gain(0, sum);
+    osc("sine", f * 0.5, th, t, t + 0.2);
+    th.gain.setValueAtTime(0.45, t);
+    th.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    voice(first);
+  };
+
   // ---------------- percussion (soft) ----------------
   var PERC = {
+    // tiny finger cymbal: high, shimmering, very quiet
+    zimbel: function (t, v, out) {
+      var g = gain(0, out);
+      var a = osc("sine", 2637, g, t, t + 3);
+      osc("sine", 3951 * 1.004, gain(0.6, g), t, t + 3);
+      osc("sine", 5274 * 1.011, gain(0.25, g), t, t + 3);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v * 0.045, t + 0.002);
+      g.gain.setTargetAtTime(0, t + 0.002, 0.6);
+      return a;
+    },
     kick: function (t, v, out) {
       var g = gain(0, out);
       var o = osc("sine", 110, g, t, t + 0.6);
@@ -343,6 +395,7 @@ var Z = window.Z || (window.Z = {});
     { id: "floete", label: "Flöte", desc: "luftig und sanft" },
     { id: "kalimba", label: "Kalimba", desc: "gezupft, verspielt" },
     { id: "glocken", label: "Glocken", desc: "gläserne Klänge" },
+    { id: "handpan", label: "Handpan", desc: "rund und warm, wie Stahl" },
     { id: "gong", label: "Gong", desc: "tief und meditativ" }
   ];
 

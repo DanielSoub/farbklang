@@ -3,33 +3,35 @@
 Shared notes for this team and its AI agents. Agents: read this at the start of every session and keep it short and current.
 
 ## Team
-- Size: (noch nicht bekannt – nachfragen)
-- (names)
+- Size: 1 (solo)
+- Daniel
 
 ## Concept
 - Kreatives Zen-Spiel ohne Ziel, für Handy und PC (Touch, Maus, Stift). Malen + Zentangle + Klangwelten.
 - Farben = weiche Aquarell-Verläufe; jede Farbe = Harmonie (hell/warm = Dur/Lydisch, dunkel = Jazz/alteriert). "Nass mischen" verwischt Farben, "Verlaufen lassen" lässt alles ineinanderfließen (Musik folgt trotzdem der gewählten Farbe).
 - Ausmalen: Flächen, die von Linien umschlossen sind, füllen sich mit Aquarellfarbe.
 - Linien (frei/gerade) und Muster in allen Farben. Linie = Melodie: oben hoch, unten tief; rund = weich, zackig = rau/stakkato. Farbige Tusche nutzt die Harmonie ihrer Farbe, schwarze Tusche die Farbe darunter.
-- 7 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Gong.
-- Zwei Modi: **Frei** (Klang reagiert live) und **Komponieren** (Loop-Stück): neue Farbe = +2 Takte mit ihrer Harmonie; Linie = Melodie (rund legato, zackig stakkato); Gerade = Arpeggio; Perlen = Ostinato; Bögen = Wellen; Spirale = chromatische Läufe; Blüte = Akkord-Arpeggio; Ringe = tiefe Pulse; ausgemalte Fläche = sanfter Percussion-Rhythmus (groß = tief, klein = Shaker/Clave). Max. 8 Abschnitte, 10 Melodien, 5 Rhythmen; Rückgängig nimmt auch Musik zurück.
+- 8 Instrumente: Glas, Klavier, Streicher, Flöte, Kalimba, Glocken, Handpan, Gong. Das gewählte Instrument gilt für ALLES, was danach gemalt wird (auch Farb-Klänge, Muster). Audio stiehlt bei zu vielen Stimmen die älteste (statt neue Töne zu verschlucken).
+- Trommeln-Werkzeug: Punkte tupfen = Schläge. Höhe wählt die Trommel (oben Zimbel/Shaker/Holz, Mitte Handpan – gestimmt, links tief/rechts hoch –, unten Rahmentrommel/Tom/tiefe Trommel). Im Komponieren-Modus werden Taps auf die nächste 16tel quantisiert und loopen alle 2 Takte.
+- Zwei Modi: **Frei** (Klang reagiert live) und **Komponieren** (Loop-Stück): neue Farbe = +2 Takte mit ihrer Harmonie; Linie = Melodie (rund legato, zackig stakkato). Malzeit wird Musikzeit: 1 s malen = 0,5 s Melodie, aufs Raster gesetzt (max. 4 Takte). Melodien werden NACHEINANDER eingereiht (auf volle Schläge); reicht das Stück nicht, wächst es mit der letzten Harmonie (max. 16 Takte), danach beginnt eine neue Schicht von vorn. Gerade = Arpeggio; Perlen = Spieluhr; Bögen = Wellen; Spirale = chromatische Läufe; Blüte = Akkord-Arpeggio; Ringe = tiefe Pulse; ausgemalte Fläche = sanfter Percussion-Rhythmus (groß = tief, klein = Shaker/Clave). Max. 8 Abschnitte, 14 Melodien, 5 Flächen-Rhythmen, 64 Taps; Zeitleiste zeigt Farben + Melodie-Balken; Rückgängig nimmt auch Musik zurück.
 
 ## Controls
 - Oben links: Frei / Komponieren, darunter aktuelle Harmonie
-- Untere Leiste: Farbe / Ausmalen / Linie / Gerade / Muster (+ Farben, Muster-Arten, Größe, Nass mischen, Verlaufen lassen); im Komponieren-Modus Zeitleiste, Play/Pause, Tempo
+- Untere Leiste: Farbe / Ausmalen / Linie / Gerade / Muster / Trommeln (+ Farben, Muster-Arten, Größe, Nass mischen, Verlaufen lassen); im Komponieren-Modus Zeitleiste, Play/Pause, Tempo
 - Oben rechts: Instrument, Spiegel/Mandala, Rückgängig, Neue Leinwand, Speichern, Klang an/aus, Hilfe
-- PC-Tasten: 1–5 Werkzeuge, M Spiegel, Strg+Z Rückgängig, Leertaste Play/Pause (Komponieren)
+- PC-Tasten: 1–6 Werkzeuge, M Spiegel, Strg+Z Rückgängig, Leertaste Play/Pause (Komponieren)
 
 ## Files
 - `index.html`: page, UI markup, script order
 - `style.css`: look of panels, dock, intro, compose bar
 - `js/harmony.js`: palette with scales + chords, note helpers, colour "field" (which colour where)
-- `js/audio.js`: sound engine (pad, 7 instruments, soft percussion, reverb, echo, ambience)
+- `js/audio.js`: sound engine (pad, 8 instruments, voice stealing, soft percussion, reverb, echo, ambience)
 - `js/canvas.js`: layers (paper, colour, ink), symmetry, undo (incl. composition), export
 - `js/brushes.js`: watercolour brush (dry/wet), "let it run", coloured calligraphic ink
 - `js/fill.js`: flood fill of closed areas (ink = walls)
-- `js/patterns.js`: Zentangle patterns
-- `js/compose.js`: composition mode (sections, tracks, percussion, scheduler)
+- `js/patterns.js`: Zentangle patterns (items carry timestamps for composing)
+- `js/drums.js`: drum tool (zones, dots, guide)
+- `js/compose.js`: composition mode (sections, sequential melodies, fill beats, recorded taps, scheduler)
 - `js/fx.js`: ripples and floating dust motes
 - `js/ui.js`: dock, swatches, instrument panel, mode switch, timeline, toasts
 - `js/main.js`: pointer input → tools, animation loop

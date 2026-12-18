@@ -21,7 +21,7 @@
 
   <div id="top">
     <button id="bInst" title="Instrument wählen">
-      <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span id="instName">Glas</span>
     </button>
     <button id="bSym" title="Spiegel / Mandala (M)">
       <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4"/><circle cx="12" cy="12" r="2.2"/></svg>
@@ -50,7 +50,7 @@
         <svg class="iPause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg>
         <svg class="iPlay" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>
       </button>
-      <div id="timeline"><div id="tlSegs"></div><div id="playhead"></div></div>
+      <div id="timeline"><div id="tlSegs"></div><div id="tlMel"></div><div id="playhead"></div></div>
       <button id="cTempo" class="chip" title="Tempo"></button>
       <span id="cInfo"></span>
     </div>
@@ -69,6 +69,9 @@
       <button data-tool="pattern" title="Muster (5)">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="6.2" r="3"/><circle cx="17.8" cy="12" r="3"/><circle cx="12" cy="17.8" r="3"/><circle cx="6.2" cy="12" r="3"/></svg><small>Muster</small>
       </button>
+      <button data-tool="drum" title="Trommeln (6)">
+        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="8" rx="8" ry="3"/><path d="M4 8v8c0 1.7 3.6 3 8 3s8-1.3 8-3V8"/><path d="M8 10.8v8M16 10.8v8"/></svg><small>Trommeln</small>
+      </button>
     </div>
   </div>
 
@@ -83,8 +86,9 @@
         <li><b>Linie</b> spielt eine Melodie: oben hoch, unten tief. Runde Formen klingen sanft, Zacken wild. Linien und Muster gibt es in allen Farben.</li>
         <li><b>Ausmalen</b> füllt Flächen, die von Linien umschlossen sind.</li>
         <li><b>Gerade</b> Linien erklingen als Arpeggio, <b>Muster</b> wachsen, solange du hältst.</li>
-        <li><b>Komponieren</b> (oben links): Dein Bild wird zum Musikstück. Jede neue Farbe bringt 2 Takte, Linien und Muster werden Melodien, ausgemalte Flächen sanfte Rhythmen.</li>
-        <li>Die <b>Note</b> oben wählt das Instrument, der <b>Stern</b> schaltet Spiegel und Mandala ein.</li>
+        <li><b>Trommeln</b>: Tupfe Punkte – jeder Punkt ist ein Schlag. Oben klingen Zimbel und Shaker, unten tiefe Trommeln.</li>
+        <li><b>Komponieren</b> (oben links): Dein Bild wird zum Musikstück. Jede neue Farbe bringt 2 Takte. Linien und Muster werden Melodien, eine nach der anderen – 1 Sekunde Malen ergibt ½ Sekunde Musik, im Takt. Getupfte Trommeln werden im Takt aufgenommen, ausgemalte Flächen bringen sanfte Rhythmen.</li>
+        <li>Die <b>Note</b> oben wählt das Instrument für alles, was du ab jetzt malst. Der <b>Stern</b> schaltet Spiegel und Mandala ein.</li>
       </ul>
       <p class="small">Am schönsten mit Kopfhörern. Es gibt kein Ziel – nur dich, Farbe und Klang.</p>
       <button id="start">Beginnen</button>
@@ -100,6 +104,7 @@
   <script src="js/fill.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/patterns.js"></script>
+  <script src="js/drums.js"></script>
   <script src="js/compose.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>

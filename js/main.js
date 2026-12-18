@@ -64,7 +64,7 @@ var Z = window.Z || (window.Z = {});
         addSection(s.idx);
         Z.Audio.setActivity(0.85);
         Z.ColorBrush.dab(x, y, s.R, s.idx);
-        Z.Audio.bell(Z.Music.noteForY(y, Z.Layers.H, s.idx, 74, 96), { pan: pan(x), vel: 0.5 });
+        Z.Audio.play(inst(), Z.Music.noteForY(y, Z.Layers.H, s.idx, 72, 92), { pan: pan(x), vel: 0.42, dur: 0.5 });
         rippleAll(x, y, 1.4);
         s.nextChime = performance.now() + 500;
       },
@@ -80,7 +80,7 @@ var Z = window.Z || (window.Z = {});
         var now = performance.now();
         if (now > s.nextChime) {
           s.nextChime = now + 380 + Math.random() * 600;
-          Z.Audio.bell(Z.Music.noteForY(y, Z.Layers.H, s.idx, 74, 96), { pan: pan(x), vel: 0.3 + Math.random() * 0.3 });
+          Z.Audio.play(inst(), Z.Music.noteForY(y, Z.Layers.H, s.idx, 72, 92), { pan: pan(x), vel: 0.25 + Math.random() * 0.25, dur: 0.5 });
           rippleAll(x, y, 1.2);
         }
       },
@@ -115,7 +115,8 @@ var Z = window.Z || (window.Z = {});
       down: function (s, x, y) {
         Z.Ink.begin(x, y, Z.UI.lineSize);
         s.rx = x; s.ry = y; s.angle = null; s.rough = 0.15; s.dist = 0; s.lastNote = 0;
-        s.rec = [{ x: x, y: y, c: false }]; s.daSum = 0; s.daN = 0; s.corners = 0; s.len = 0;
+        s.t0 = performance.now();
+        s.rec = [{ x: x, y: y, c: false, ms: 0 }]; s.daSum = 0; s.daN = 0; s.corners = 0; s.len = 0;
         followHarmony(x, y);
         Z.Audio.setActivity(0.35);
         this.play(s, x, y);
@@ -137,7 +138,7 @@ var Z = window.Z || (window.Z = {});
         s.angle = a;
         s.dist += d; s.len += d;
         s.rx = x; s.ry = y;
-        s.rec.push({ x: x, y: y, c: corner });
+        s.rec.push({ x: x, y: y, c: corner, ms: performance.now() - s.t0 });
         followHarmony(x, y);
         Z.Audio.setTension(Math.max(0, (s.rough - 0.15) * 1.4));
         var now = performance.now();
@@ -162,8 +163,7 @@ var Z = window.Z || (window.Z = {});
         var avg = s.daN ? s.daSum / s.daN : 0;
         var per100 = s.corners / Math.max(1, s.len / 100);
         var rough = Math.max(0, Math.min(1, Math.max(avg * 1.5, per100 / 2.5)));
-        Z.Compose.fromLine(s.rec, rough, inst(), trackColor());
-        Z.UI.toast(rough > 0.42 ? "+ Stakkato-Melodie" : "+ Melodie");
+        announce(rough > 0.42 ? "Stakkato-Melodie" : "Melodie", Z.Compose.fromLine(s.rec, rough, inst(), trackColor()));
       }
     },
 
@@ -177,8 +177,7 @@ var Z = window.Z || (window.Z = {});
         anims.push({ ax: s.ax, ay: s.ay, bx: s.bx, by: s.by, p: 0, drawn: 0, n: n, played: 0, dur: n * 0.085,
           size: Z.UI.lineSize, color: Z.Ink.color, inst: inst() });
         if (composing()) {
-          Z.Compose.fromStraight(s.ax, s.ay, s.bx, s.by, inst(), trackColor());
-          Z.UI.toast("+ Arpeggio");
+          announce("Arpeggio", Z.Compose.fromStraight(s.ax, s.ay, s.bx, s.by, inst(), trackColor()));
         }
       },
       preview: function (s, ctx) {
@@ -206,13 +205,50 @@ var Z = window.Z || (window.Z = {});
         var sum = Z.Patterns.up();
         Z.Audio.setActivity(0.12);
         if (composing() && sum && sum.items.length) {
-          Z.Compose.fromPattern(sum, inst(), trackColor());
-          var names = { perlen: "Ostinato", boegen: "Wellen-Melodie", spirale: "Chromatischer Lauf", bluete: "Akkord-Arpeggio", ringe: "Tiefe Pulse" };
-          Z.UI.toast("+ " + names[sum.kind]);
+          var names = { perlen: "Spieluhr", boegen: "Wellen-Melodie", spirale: "Chromatischer Lauf", bluete: "Akkord-Arpeggio", ringe: "Tiefe Pulse" };
+          announce(names[sum.kind], Z.Compose.fromPattern(sum, inst(), trackColor()));
         }
       }
+    },
+
+    // tap dots = drum hits. The height chooses the drum; in composition mode they are recorded in time.
+    drum: {
+      down: function (s, x, y) { s.lx = x; s.ly = y; this.hit(x, y, 1); },
+      move: function (s, x, y) {
+        if (Math.hypot(x - s.lx, y - s.ly) < 34) return;
+        s.lx = x; s.ly = y;
+        this.hit(x, y, 0.7);
+      },
+      hit: function (x, y, v) {
+        var z = Z.Drums.zoneAt(y), n = Z.Drums.toneAt(x);
+        followHarmony(x, y);
+        Z.Drums.dot(x, y, z);
+        Z.Drums.play(z.id, { vel: v * z.vel, pan: pan(x), n: n, h: Z.Audio.harmony });
+        rippleAll(x, y, 0.9);
+        if (!composing()) return;
+        var now = performance.now();
+        if (Z.Compose.tap(z.id, n, x, y, v * z.vel, Z.Ink.color)) {
+          if (now - lastTapToast > 5000) Z.UI.toast("♩ " + z.label + " – spielt jetzt im Takt mit");
+          else return;
+        } else if (now - lastTapToast > 5000) {
+          Z.UI.toast("Drück ▶ (Play), dann werden deine Schläge im Takt aufgenommen", 2600);
+        } else return;
+        lastTapToast = now;
+      },
+      up: function () {}
     }
   };
+
+  var lastTapToast = 0;
+
+  // tell what was added to the piece, with which instrument and where
+  function announce(what, res) {
+    if (!res) return;
+    var label = inst();
+    Z.INSTRUMENTS.forEach(function (i) { if (i.id === inst()) label = i.label; });
+    var sec = res.sec.toFixed(1).replace(".", ",");
+    Z.UI.toast("+ " + what + " · " + label + " · ab Takt " + res.bar + " · " + sec + " Sek.", 2400);
+  }
 
   function updateAnims(dt) {
     for (var i = anims.length - 1; i >= 0; i--) {
@@ -306,6 +342,7 @@ var Z = window.Z || (window.Z = {});
       }
       ctx.restore();
     }
+    if (Z.UI.tool === "drum") Z.Drums.drawGuide(ctx, L.W, L.H);
     if (active && active.tool === "straight") Tools.straight.preview(active, ctx);
     Z.FX.draw(ctx);
     // brush preview for the mouse

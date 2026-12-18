@@ -71,6 +71,7 @@ var Z = window.Z || (window.Z = {});
         if (e.code === "Digit3") self.setTool("line");
         if (e.code === "Digit4") self.setTool("straight");
         if (e.code === "Digit5") self.setTool("pattern");
+        if (e.code === "Digit6") self.setTool("drum");
         if (e.code === "KeyM") self.cycleSym();
         if (e.code === "Space" && self.mode === "compose") { e.preventDefault(); self.togglePlay(); }
       });
@@ -118,6 +119,11 @@ var Z = window.Z || (window.Z = {});
           self.toast("Die Farben fließen ineinander …");
         });
         sub.appendChild(run);
+      } else if (t === "drum") {
+        sub.appendChild(el("span", "hint", "Tupfe im Takt: oben Zimbel & Shaker, Mitte Handpan, unten tiefe Trommeln"));
+        sub.appendChild(el("div", "break"));
+        this.inkSwatches(sub);
+        this.sizeDots(sub, "lineSize", [4, 7, 11]);
       } else {
         if (t === "pattern") {
           Z.Patterns.kinds.forEach(function (k) {
@@ -189,6 +195,7 @@ var Z = window.Z || (window.Z = {});
     buildInstruments: function () {
       var self = this, panel = $("instPanel");
       panel.innerHTML = "";
+      Z.INSTRUMENTS.forEach(function (ins) { if (ins.id === self.instrument) $("instName").textContent = ins.label; });
       panel.appendChild(el("div", "panelTitle", "Instrument für Linien & Muster"));
       Z.INSTRUMENTS.forEach(function (ins) {
         var b = el("button", "inst" + (ins.id === self.instrument ? " active" : ""));
@@ -201,7 +208,8 @@ var Z = window.Z || (window.Z = {});
           var h = Z.Audio.harmony;
           for (var k = 0; k < 4; k++) Z.Audio.play(ins.id, Z.Music.chordTone(h, k, ins.id === "gong" ? 0 : 1), { when: k * 0.18, vel: 0.5, dur: 0.5 });
           self.buildInstruments();
-          self.toast("Instrument: " + ins.label);
+          $("instPanel").classList.remove("open");
+          self.toast("Instrument: " + ins.label + " – alles, was du jetzt malst, klingt so");
         });
         panel.appendChild(b);
       });
@@ -240,9 +248,24 @@ var Z = window.Z || (window.Z = {});
         d.title = Z.PALETTE[s.h].name + " · 2 Takte";
         bar.appendChild(d);
       });
+      // melodies as little bars under the colours, one after the other
+      var mel = $("tlMel"), total = C.total();
+      mel.innerHTML = "";
+      C.tracks().forEach(function (tr) {
+        var parts = [[tr.start, Math.min(tr.len, total - tr.start)]];
+        if (tr.start + tr.len > total) parts.push([0, tr.start + tr.len - total]);
+        parts.forEach(function (p) {
+          var b = el("div", "mel");
+          b.style.left = (p[0] / total * 100) + "%";
+          b.style.width = "calc(" + (p[1] / total * 100) + "% - 2px)";
+          b.style.top = (tr.layer * 4) + "px";
+          b.style.background = tr.color || "#2b2632";
+          mel.appendChild(b);
+        });
+      });
       var c = C.counts();
-      $("cInfo").textContent = c.melodies + " ♪ · " + c.rhythms + " ◦";
-      $("cInfo").title = c.melodies + " Melodien, " + c.rhythms + " Rhythmen";
+      $("cInfo").textContent = (total / 16) + " Takte · " + c.melodies + " ♪ · " + c.rhythms + " ◦";
+      $("cInfo").title = c.melodies + " Melodien, " + c.rhythms + " Rhythmen, " + c.taps + " getupfte Schläge";
       tl.classList.toggle("has", secs.length > 0);
     },
 

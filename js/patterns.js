@@ -29,7 +29,7 @@ var Z = window.Z || (window.Z = {});
     ],
 
     down: function (x, y, kind) {
-      st = { kind: kind, cx: x, cy: y, lx: x, ly: y, acc: 0, n: 0, t: 0, theta: 0, layer: 0, petal: 0, lastNote: 0, items: [] };
+      st = { kind: kind, cx: x, cy: y, lx: x, ly: y, acc: 0, n: 0, t: 0, theta: 0, layer: 0, petal: 0, lastNote: 0, items: [], t0: performance.now() };
       if (kind === "perlen") this.pearl(x, y);
       if (kind === "spirale") { st.px = x; st.py = y; }
     },
@@ -56,7 +56,7 @@ var Z = window.Z || (window.Z = {});
       Z.Ink.path(function (c) { c.arc(x, y, r, 0, Math.PI * 2); }, inkIdx());
       if (st.n % 2 === 0) Z.Ink.path(function (c) { c.arc(x, y, r * 0.3, 0, Math.PI * 2); }, inkIdx(), true);
       st.n++;
-      st.items.push({ x: x, y: y });
+      st.items.push({ x: x, y: y, ms: performance.now() - st.t0 });
       var now = performance.now();
       if (now - st.lastNote > 75) {
         st.lastNote = now;
@@ -72,7 +72,7 @@ var Z = window.Z || (window.Z = {});
       Z.Ink.path(function (c) { c.arc(mx, my, r, ang + Math.PI, ang, false); }, inkIdx());
       Z.Ink.path(function (c) { c.arc(mx, my, r * 0.5, ang + Math.PI, ang, false); }, 0);
       st.n++;
-      st.items.push({ x: mx, y: my });
+      st.items.push({ x: mx, y: my, ms: performance.now() - st.t0 });
       play(Z.Music.noteForY(my, Z.Layers.H, H()), { rough: 0.1, pan: pan(mx), vel: 0.45 });
       ripple(mx, my);
     },
@@ -98,7 +98,7 @@ var Z = window.Z || (window.Z = {});
           // a spiral climbs in small (chromatic) steps
           var base = Z.Music.noteForY(y, Z.Layers.H, H(), 57, 76);
           play(base + (after % 13), { pan: pan(nx), vel: 0.5, rough: 0.3, dur: 0.3 });
-          st.items.push({ x: nx, y: ny });
+          st.items.push({ x: nx, y: ny, ms: performance.now() - st.t0 });
           ripple(nx, ny);
         }
       }
@@ -123,9 +123,9 @@ var Z = window.Z || (window.Z = {});
           Z.Ink.path(function (c) { c.arc(x, y, rr - 1.5, 0, Math.PI * 2); }, 0);
           Z.Ink.path(function (c) { c.arc(x, y, rr + 1.5, 0, Math.PI * 2); }, 0);
         }
-        // falling chord tones, as bells (or as gong, if the gong is chosen)
-        Z.Audio.play(inst() === "gong" ? "gong" : "glocken", Z.Music.chordTone(H(), 9 - k, 2), { pan: pan(x), vel: 0.5 });
-        st.items.push({ x: x + rr, y: y });
+        // falling chord tones, deep and slow
+        Z.Audio.play(inst(), Z.Music.chordTone(H(), 9 - k, 1), { pan: pan(x), vel: 0.5, dur: 0.8 });
+        st.items.push({ x: x + rr, y: y, ms: performance.now() - st.t0 });
         ripple(x + rr, y);
         st.n++;
       }
@@ -154,8 +154,8 @@ var Z = window.Z || (window.Z = {});
           Z.Ink.path(function (c) { c.arc(dx2, dy2, 1.3 * sf, 0, Math.PI * 2); }, 0, true);
         }
         play(Z.Music.chordTone(H(), st.petal + st.layer, 1), { pan: pan(ox), vel: 0.45, rough: 0.15, dur: 0.3 });
-        if (st.petal === 0) Z.Audio.bell(Z.Music.chordTone(H(), st.layer, 2), { pan: pan(x), vel: 0.4 });
-        st.items.push({ x: ox, y: oy });
+        if (st.petal === 0) play(Z.Music.chordTone(H(), st.layer, 2), { pan: pan(x), vel: 0.35 });
+        st.items.push({ x: ox, y: oy, ms: performance.now() - st.t0 });
         ripple(ox, oy);
         st.petal++;
         if (st.petal >= count) { st.petal = 0; st.layer++; st.t = -0.25; }
