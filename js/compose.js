@@ -10,7 +10,7 @@
 var Z = window.Z || (window.Z = {});
 
 (function () {
-  var STEPS = 32, MAX_SECTIONS = 8, MAX_LEN = 64, COMPRESS = 2;
+  var STEPS = 32, MAX_SECTIONS = 8, MAX_LEN = 64, COMPRESS = 2, MAX_REST = 16;
   var sections = [], tracks = [], perc = [], taps = [];
   var cursor = 0, layer = 0;
   var step = 0, nextTime = 0, timer = null, queue = [], shown = 0, lastSched = null;
@@ -28,11 +28,19 @@ var Z = window.Z || (window.Z = {});
   // mk(point, n) returns the event; only one event per grid slot.
   function timed(items, grid, mk) {
     if (!items.length) return [];
-    var raw = msToSteps(items[items.length - 1].ms || 0) + grid;
+    // pauses while drawing become rests, but never longer than 1 bar (16 steps)
+    var pos = [], shift = 0, prev = null;
+    for (var j = 0; j < items.length; j++) {
+      var p = msToSteps(items[j].ms || 0) - shift;
+      if (prev !== null && p - prev > MAX_REST) { shift += p - prev - MAX_REST; p = prev + MAX_REST; }
+      pos.push(p);
+      prev = p;
+    }
+    var raw = pos[pos.length - 1] + grid;
     var scale = raw > MAX_LEN ? MAX_LEN / raw : 1;  // very long drawings get squeezed into 4 bars
     var used = {}, ev = [], n = 0;
     for (var i = 0; i < items.length; i++) {
-      var s = Math.round(msToSteps(items[i].ms || 0) * scale / grid) * grid;
+      var s = Math.round(pos[i] * scale / grid) * grid;
       s = Math.min(s, MAX_LEN - grid);
       if (used[s]) continue;
       used[s] = true;
