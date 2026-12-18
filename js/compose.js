@@ -251,6 +251,37 @@ var Z = window.Z || (window.Z = {});
     evs.sort(function (a, b) { return a.s - b.s; });
   }
 
+  // ---------- the game's own ideas ----------
+  var ARP = [0, 2, 1, 3, 2, 4, 3, 1]; // a gently flowing broken chord
+  // develop a note: 1 = a third higher, 2 = mirrored around the melody's middle, 3 = held longer
+  function vary(e, how, tr) {
+    var c = copyEv(e);
+    if (how === 1) c.deg = (e.deg || 0) + 2;
+    else if (how === 2) {
+      if (e.k === "chord") c.n = Math.max(0, 4 - e.n);
+      else if (e.t !== undefined) c.t = Math.max(0, Math.min(1, 2 * (tr.meanT || 0.5) - e.t));
+    } else if (how === 3) { c.d = Math.max(e.d, 3); c.v = e.v * 0.9; }
+    return c;
+  }
+  // a small motif the game plays when only colours are painted (it changes with the first colour)
+  var SEEDS = [
+    [[0, 0, 3], [4, 2, 1.5], [6, 1, 2], [8, 3, 4], [14, 2, 2], [16, 1, 4], [22, 0, 2], [24, 2, 6]],
+    [[0, 2, 2], [2, 1, 2], [4, 0, 4], [10, 1, 2], [12, 2, 4], [18, 3, 2], [20, 2, 2], [24, 0, 6]],
+    [[0, 4, 4], [6, 3, 2], [8, 2, 4], [14, 1, 2], [16, 2, 6], [24, 1, 2], [26, 0, 6]]
+  ];
+  var seedCache = {};
+  function seedMotif() {
+    var idx = sections.length ? sections[0].h % SEEDS.length : 0;
+    if (seedCache[idx]) return seedCache[idx];
+    var tr = { kind: "seed", len: STEPS, byStep: [], events: [] };
+    for (var i = 0; i < STEPS; i++) tr.byStep.push([]);
+    SEEDS[idx].forEach(function (p, k) {
+      var e = { s: p[0], k: "chord", n: p[1], o: 1, d: p[2], v: k === 0 ? 0.55 : 0.45, end: k === SEEDS[idx].length - 1 };
+      tr.events.push(e); tr.byStep[p[0]].push(e);
+    });
+    return (seedCache[idx] = tr);
+  }
+
   function avgY(evs) { var s = 0; evs.forEach(function (e) { s += e.y; }); return evs.length ? s / evs.length : 0; }
   function copyEv(e) { var c = {}; for (var k in e) c[k] = e[k]; return c; }
 
@@ -281,7 +312,7 @@ var Z = window.Z || (window.Z = {});
     TEMPOS: [{ bpm: 60, label: "Ruhig" }, { bpm: 76, label: "Fließend" }, { bpm: 92, label: "Lebendig" }],
     tempo: 1,
     onChange: null,
-    mute: { mel: false, perc: false },  // perform mode: melodies / rhythms on or off
+    mute: { mel: false, perc: false, auto: false },  // perform mode: melodies / rhythms on or off
     STEPS: STEPS,
 
     stepDur: function () { return 60 / this.TEMPOS[this.tempo].bpm / 4; },
@@ -500,6 +531,9 @@ var Z = window.Z || (window.Z = {});
         var e = tr.events[k];
         if (e.s >= 0 && e.s < tr.len) tr.byStep[e.s].push(e);
       }
+      var tsum = 0, tn = 0;
+      tr.events.forEach(function (e) { if (e.t !== undefined) { tsum += e.t; tn++; } });
+      tr.meanT = tn ? tsum / tn : 0.5;
       var lastS = -1;
       tr.events.forEach(function (e) { if (e.s > lastS && e.s < tr.len) lastS = e.s; });
       tr.events.forEach(function (e) { e.end = e.s === lastS && tr.kind !== "spirale" && tr.kind !== "schach"; });
@@ -712,11 +746,14 @@ var Z = window.Z || (window.Z = {});
         }, Math.max(0, when * 1000));
       }
       // melodies: this section's own – or, where nothing is drawn yet, what was drawn so far, looped
-      var src = this.mute.mel ? null : sourceFor(sec);
+      var src = this.mute.mel ? null : sourceFor(sec), used = [];
       if (src) {
         var A = src.span.A, L = src.span.E - A, lp = local;
         if (lp < A || lp >= src.span.E) lp = A + (((lp - A) % L) + L) % L;
-        var sAbs = src.sec * STEPS + lp, loud = src.sec === sec ? 0.8 : 0.68, used = [];
+        var sAbs = src.sec * STEPS + lp, loud = src.sec === sec ? 0.8 : 0.68;
+        // bars without their own melody develop the borrowed one: 1 = a third higher (sequence),
+        // 2 = mirrored (inversion), 3 = calmer (only the notes on the beat, held longer)
+        var vari = src.sec === sec ? 0 : ((sec - src.sec - 1) % 3 + 3) % 3 + 1;
         // main melodies first, second voices after them
         var order = tracks.filter(function (t) { return !t.voice2; }).concat(tracks.filter(function (t) { return t.voice2; }));
         for (var i = 0; i < order.length; i++) {
@@ -727,12 +764,42 @@ var Z = window.Z || (window.Z = {});
           var evs = tr.byStep[rel];
           for (var k = 0; k < evs.length; k++) {
             var e = evs[k];
+            if (vari) {
+              if (vari === 3 && rel % 4 !== 0) continue;
+              e = vary(e, vari, tr);
+            }
             var m = guide(tr, e, rel, h, used);
             if (m === null) continue;
             used.push(m);
             var w2 = when + Math.max(0, (e.sw || 0) * sd);
             Z.Audio.play(tr.inst, m, { when: w2, dur: e.d * sd, vel: e.v * loud, pan: panOf(e.x), rough: tr.rough });
             this.flash(e.x, e.y, w2, tr.color, 0.7, tr);
+          }
+        }
+      } else if (!this.mute.mel && sections.length && !tracks.length) {
+        // only colours so far: the game plays a little motif of its own, in the colours' harmonies
+        var sm = seedMotif(), sev = sm.byStep[local];
+        for (var q = 0; q < sev.length; q++) {
+          var se = sec % 2 ? vary(sev[q], 1, sm) : sev[q];
+          var sp = guide(sm, se, local, h, used);
+          if (sp === null) continue;
+          used.push(sp);
+          Z.Audio.play(Z.UI.instrument, sp, { when: when, dur: se.d * sd, vel: se.v * 0.7, pan: 0, rough: 0.1 });
+        }
+      }
+      // accompaniment by the game: a soft bass in every bar; a flowing harp where you haven't drawn
+      // a melody yet. The more you draw, the more the piece is yours and the game holds back.
+      if (!this.mute.auto && sections.length) {
+        var ownBars = spans.filter(function (x) { return !!x; }).length;
+        var gameShare = 1 - ownBars / sections.length;
+        if (local === 0 || local === 16 || local === 28) {
+          var bn = local === 0 ? 0 : local === 16 ? 1 : 2;
+          Z.Audio.play("epiano", Z.Music.chordTone(h, bn, 0), { when: when, dur: (local === 28 ? 3 : 14) * sd, vel: local === 28 ? 0.2 : 0.32, pan: -0.15 });
+        }
+        if (!spans[sec] && local % 2 === 0) {
+          var am = Z.Music.chordTone(h, ARP[(local / 2) % ARP.length], 1);
+          if (!clashes(am, used) && used.length < MAX_VOICES_AT_ONCE) {
+            Z.Audio.play("harfe", am, { when: when + (local % 4 === 2 ? 0.25 * sd : 0), dur: 3 * sd, vel: (local % 8 === 0 ? 0.2 : 0.14) + 0.08 * gameShare, pan: 0.25 });
           }
         }
       }

@@ -13,7 +13,12 @@ var Z = window.Z || (window.Z = {});
   var lastOut = null;   // output node of the voice being built
   var muted = false;
   var noiseBuf = null;
-  var MAX_VOICES = 56;
+  // how many notes may sound at once – fewer on phones, so the sound never chokes
+  var SMALL_DEVICE = (navigator.hardwareConcurrency || 4) <= 4 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  var MAX_VOICES = SMALL_DEVICE ? 30 : 44;
+  var MAX_STARTS = SMALL_DEVICE ? 14 : 20;  // new notes per 100 ms; more are left out
+  var building = null;                      // sound sources of the note being built
+  var starts = [];                          // start times of recent notes (for the limit)
 
   function mtof(m) { return 440 * Math.pow(2, (m - 69) / 12); }
 
@@ -41,6 +46,7 @@ var Z = window.Z || (window.Z = {});
     if (to) o.connect(to);
     o.start(t);
     o.stop(stop);
+    if (building) building.push(o);
     return o;
   }
 
@@ -51,6 +57,7 @@ var Z = window.Z || (window.Z = {});
     s.connect(to);
     s.start(t, Math.random() * 0.8);
     s.stop(stop);
+    if (building) building.push(s);
     return s;
   }
 
@@ -69,7 +76,7 @@ var Z = window.Z || (window.Z = {});
     var node = input;
     if (ac.createStereoPanner) {
       var p = ac.createStereoPanner();
-      p.pan.value = Math.max(-1, Math.min(1, pan || 0));
+      p.pan.value = isFinite(pan) ? Math.max(-1, Math.min(1, pan)) : 0;
       input.connect(p);
       node = p;
     }
@@ -80,27 +87,42 @@ var Z = window.Z || (window.Z = {});
     return input;
   }
 
-  // keep track of sounding voices. When there are too many, the OLDEST one fades out
-  // quickly, so a new note is never swallowed (it used to be dropped).
+  // keep track of sounding voices. When there are too many, the OLDEST one fades out quickly
+  // AND its sound sources are really stopped (before, they kept running silently in the
+  // background – with lots of drawing hundreds piled up and the sound choked).
   function voice(node) {
-    var v = { out: lastOut };
+    var v = { out: lastOut, srcs: building || [node] };
     live.push(v);
     node.onended = function () { var i = live.indexOf(v); if (i >= 0) live.splice(i, 1); };
   }
-  function makeRoom() {
-    while (live.length >= MAX_VOICES) {
-      var v = live.shift();
-      if (!v.out) continue;
-      var t = ac.currentTime;
+  function silence(v) {
+    var t = ac.currentTime;
+    if (v.out) {
       v.out.gain.cancelScheduledValues(t);
       v.out.gain.setValueAtTime(v.out.gain.value, t);
-      v.out.gain.setTargetAtTime(0, t, 0.05);
+      v.out.gain.setTargetAtTime(0, t, 0.03);
     }
+    for (var i = 0; i < v.srcs.length; i++) { try { v.srcs[i].stop(t + 0.12); } catch (e) {} }
   }
+  function makeRoom() {
+    while (live.length >= MAX_VOICES) silence(live.shift());
+  }
+  // false = this note may be played. Too many new notes in a moment are left out.
   function busy() {
     if (!ac) return true;
+    if (ac.state !== "running" && ac.state !== "closed") { try { ac.resume(); } catch (e) {} }
+    var now = ac.currentTime;
+    while (starts.length && starts[0] < now - 0.1) starts.shift();
+    if (starts.length >= MAX_STARTS) return true;
+    starts.push(now);
     makeRoom();
     return false;
+  }
+  // build one note: collect its sources so it can be stopped properly
+  function build(fn) {
+    building = [];
+    try { fn(); } catch (e) { /* a broken note must never break the sound */ }
+    building = null;
   }
 
   function makePad(h) {
@@ -149,6 +171,7 @@ var Z = window.Z || (window.Z = {});
     o.frequency.value = freq;
     if (to) o.connect(to);
     o.start(t); o.stop(stop);
+    if (building) building.push(o);
     return o;
   }
   // a short burst of filtered noise (hammer, breath, click, bow)
@@ -477,6 +500,7 @@ var Z = window.Z || (window.Z = {});
       src.connect(gain(dets.length > 1 ? 0.62 : 1, env));
       src.start(t);
       src.stop(stop + 0.05);
+      if (building) building.push(src);
       if (!first) first = src;
     }
     voice(first);
@@ -682,28 +706,27 @@ var Z = window.Z || (window.Z = {});
       var t = ac.currentTime;
       padFilter.Q.setTargetAtTime(0.7 + r * 9, t, 0.3);
       lfo.frequency.setTargetAtTime(0.06 + r * 4.5, t, 0.3);
-      lfoGain.gain.setTargetAtTime(250 + r * 500, t, 0.3);
+      lfoGain.gain.setTargetAtTime(Math.min(250 + r * 500, 420), t, 0.3); // keeps the pad filter safely above 0 Hz
     },
 
     // play a note on an instrument. o: { when (sec from now), dur, vel, pan, rough }
     play: function (inst, m, o) {
-      if (busy()) return;
       o = o || {};
+      if (!isFinite(m)) return;            // never feed broken numbers into the sound
+      if (busy()) return;
+      var num = function (x, d) { return isFinite(x) ? x : d; };
       var opts = {
-        t: ac.currentTime + Math.max(0, o.when || 0),
-        dur: o.dur || 0,
-        vel: o.vel === undefined ? 0.6 : o.vel,
-        pan: o.pan || 0,
-        rough: Math.max(0, Math.min(1, o.rough || 0))
+        t: ac.currentTime + Math.max(0, num(o.when, 0)),
+        dur: Math.max(0, num(o.dur, 0)),
+        vel: Math.max(0, Math.min(1.2, num(o.vel, 0.6))),
+        pan: num(o.pan, 0),
+        rough: Math.max(0, Math.min(1, num(o.rough, 0)))
       };
-      if (sampleReady(inst)) { playSample(inst, m, opts); return; }
+      m = Math.max(24, Math.min(108, m));
       var fn = INST[inst] || INST.glas;
-      fn(m, {
-        t: ac.currentTime + Math.max(0, o.when || 0),
-        dur: o.dur || 0,
-        vel: o.vel === undefined ? 0.6 : o.vel,
-        pan: o.pan || 0,
-        rough: Math.max(0, Math.min(1, o.rough || 0))
+      build(function () {
+        if (sampleReady(inst)) playSample(inst, m, opts);
+        else fn(m, opts);
       });
     },
 
@@ -713,15 +736,17 @@ var Z = window.Z || (window.Z = {});
     pluck: function (m, o) { this.play("kalimba", m, o); },
 
     perc: function (kind, o) {
-      if (busy() || !PERC[kind]) return;
+      if (!PERC[kind] || busy()) return;
       o = o || {};
-      var t = ac.currentTime + Math.max(0, o.when || 0);
-      voice(PERC[kind](t, o.vel === undefined ? 0.6 : o.vel, route(o.pan, 0.35, 0.05)));
+      var t = ac.currentTime + Math.max(0, isFinite(o.when) ? o.when : 0);
+      var v = isFinite(o.vel) ? o.vel : 0.6;
+      build(function () { voice(PERC[kind](t, v, route(o.pan, 0.35, 0.05))); });
     },
 
     // soft whoosh, e.g. when colours run into each other
     swell: function (vel) {
       if (busy()) return;
+      building = [];
       var t = ac.currentTime;
       var g = gain(0, route(0, 0.9, 0));
       var f = filter("bandpass", 300, 0.8, g);
@@ -729,10 +754,14 @@ var Z = window.Z || (window.Z = {});
       f.frequency.exponentialRampToValueAtTime(1800, t + 0.8);
       f.frequency.exponentialRampToValueAtTime(400, t + 2);
       voice(noiseSrc(f, t, t + 2.5));
+      building = null;
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime((vel || 0.5) * 0.12, t + 0.6);
       g.gain.linearRampToValueAtTime(0, t + 2.2);
     },
+
+    // for checking: how many notes are sounding, state of the sound engine
+    stats: function () { return { live: live.length, max: MAX_VOICES, state: ac ? ac.state : "none" }; },
 
     // which instruments are loaded as real recordings (id -> number of notes)
     samplesLoaded: function () { var o = {}; for (var k in buffers) o[k] = Object.keys(buffers[k]).length; return o; },

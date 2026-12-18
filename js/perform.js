@@ -8,7 +8,7 @@ var Z = window.Z || (window.Z = {});
 
 (function () {
   var NEUTRAL = { low: 0, mid: 0, high: 0, hall: 0.45, echo: 0.45, fb: 0.38 };
-  var st = { low: 0, mid: 0, high: 0, hall: 0.45, echo: 0.45, rhythm: 3, mel: true, perc: true, pad: true };
+  var st = { low: 0, mid: 0, high: 0, hall: 0.45, echo: 0.45, rhythm: 3, mel: true, perc: true, pad: true, auto: true };
   var touch = null; // {x, y} while the finger is on the pad
   var RHYTHMS = [{ steps: 2, label: "1/8" }, { steps: 4, label: "1/4" }, { steps: 3, label: "punktiert" }];
   var rIdx = 2;
@@ -32,6 +32,7 @@ var Z = window.Z || (window.Z = {});
       this.syncEcho();
       Z.Compose.mute.mel = !st.mel;
       Z.Compose.mute.perc = !st.perc;
+      Z.Compose.mute.auto = !st.auto;
       A.setPadOn(st.pad);
     },
     // the echo follows the tempo of the piece
@@ -54,7 +55,7 @@ var Z = window.Z || (window.Z = {});
       var A = Z.Audio;
       A.setEQ(0, 0, 0); A.setSweep(0.5, 0.2); A.setHall(NEUTRAL.hall); A.setEcho(NEUTRAL.echo, NEUTRAL.fb);
       A.setEchoTime(0.42); A.setPadOn(true);
-      Z.Compose.mute.mel = false; Z.Compose.mute.perc = false;
+      Z.Compose.mute.mel = false; Z.Compose.mute.perc = false; Z.Compose.mute.auto = false;
     },
 
     // ---------- the effects pad (the whole picture) ----------
@@ -130,7 +131,7 @@ var Z = window.Z || (window.Z = {});
         row2.appendChild(b);
       });
       row2.appendChild(el("span", "sep"));
-      [["mel", "Melodien"], ["perc", "Rhythmus"], ["pad", "Klangteppich"]].forEach(function (p) {
+      [["mel", "Melodien"], ["auto", "Begleitung"], ["perc", "Rhythmus"], ["pad", "Klangteppich"]].forEach(function (p) {
         var b = el("button", "chip" + (st[p[0]] ? " active" : ""), p[1]);
         b.title = "an / aus";
         b.addEventListener("click", function () { st[p[0]] = !st[p[0]]; self.apply(); self.build(); });
@@ -140,7 +141,7 @@ var Z = window.Z || (window.Z = {});
       var reset = el("button", "chip", "Neutral");
       reset.title = "Alle Effekte zurück auf Anfang";
       reset.addEventListener("click", function () {
-        st.low = st.mid = st.high = 0; st.hall = NEUTRAL.hall; st.echo = NEUTRAL.echo; st.mel = st.perc = st.pad = true; rIdx = 2;
+        st.low = st.mid = st.high = 0; st.hall = NEUTRAL.hall; st.echo = NEUTRAL.echo; st.mel = st.perc = st.pad = st.auto = true; rIdx = 2;
         self.apply(); self.build();
       });
       row2.appendChild(reset);
