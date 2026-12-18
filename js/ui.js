@@ -229,6 +229,7 @@ var Z = window.Z || (window.Z = {});
         sub.appendChild(self.swatch("radial-gradient(circle at 35% 30%, rgba(255,255,255,0.55), " + p.hex + " 60%)",
           i === self.color, p.name + " · " + p.mode, function () {
             self.color = i;
+            self.toast(p.name + " · " + p.mode, 1800);
             Z.Audio.init();
             if (self.mode === "free") Z.Audio.setHarmony(i);
             // tiny preview of the harmony
@@ -241,11 +242,12 @@ var Z = window.Z || (window.Z = {});
     inkSwatches: function (sub) {
       var self = this;
       sub.appendChild(this.swatch("radial-gradient(circle at 35% 30%, #5a5560, " + Z.INK + " 60%)", this.inkColor < 0,
-        "Tusche (schwarz) · Harmonie kommt von der Farbe darunter", function () { self.inkColor = -1; self.buildSub(); }));
+        "Tusche (schwarz) · Harmonie kommt von der Farbe darunter", function () { self.inkColor = -1; self.toast("Schwarze Tusche · Tonart der Farbe darunter", 1800); self.buildSub(); }));
       Z.PALETTE.forEach(function (p, i) {
         var b = self.swatch("radial-gradient(circle at 35% 30%, rgba(255,255,255,0.4), " + Z.Ink.colorFor(i) + " 60%)",
           i === self.inkColor, p.name + " · " + p.mode, function () {
             self.inkColor = i;
+            self.toast(p.name + " · " + p.mode, 1800);
             Z.Audio.init();
             Z.Audio.play(self.instrument, Z.Music.chordTone(i, 2, 1), { vel: 0.2, dur: 0.6 });
             self.buildSub();

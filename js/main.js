@@ -53,8 +53,8 @@ var Z = window.Z || (window.Z = {});
     if (!composing()) return;
     var r = Z.Compose.addSection(idx);
     if (r && r.i !== undefined) {
-      Z.UI.toast("Takt " + (r.i * 2 + 1) + "–" + (r.i * 2 + 2) + ": " + Z.PALETTE[r.from].name + " → " + Z.PALETTE[idx].name, 2600);
-    } else if (r) Z.UI.toast("+ 2 Takte " + Z.PALETTE[idx].name);
+      quietInfo("Takt " + (r.i * 2 + 1) + "–" + (r.i * 2 + 2) + ": " + Z.PALETTE[r.from].name + " → " + Z.PALETTE[idx].name, 2600);
+    } else if (r) quietInfo("+ 2 Takte " + Z.PALETTE[idx].name);
   }
 
   // ---------------- tools ----------------
@@ -99,7 +99,7 @@ var Z = window.Z || (window.Z = {});
         if (res) {
           var p = Z.PALETTE[s.idx];
           var bars = res.from === res.to ? "Takt " + res.from : "Takte " + res.from + "–" + res.to;
-          Z.UI.toast(bars + " → " + p.name + " · " + p.mode, 2600);
+          quietInfo(bars + " → " + p.name + " · " + p.mode, 2600);
         } else {
           addSection(s.idx);
         }
@@ -116,7 +116,7 @@ var Z = window.Z || (window.Z = {});
         if (composing()) {
           addSection(idx);
           var beat = Z.Compose.fromFill(res.frac, idx, x, y);
-          Z.UI.toast("+ Rhythmus: " + beat.charAt(0).toUpperCase() + beat.slice(1));
+          quietInfo("+ Rhythmus: " + beat.charAt(0).toUpperCase() + beat.slice(1));
         } else {
           Z.Audio.setHarmony(idx);
           // the area "rings": a soft chord, bigger areas sound deeper
@@ -321,7 +321,7 @@ var Z = window.Z || (window.Z = {});
         if (!composing()) return;
         var now = performance.now();
         if (Z.Compose.tap(z.id, n, x, y, v * z.vel, Z.Ink.color)) {
-          if (now - lastTapToast > 5000) Z.UI.toast("♩ " + z.label + " – spielt jetzt im Takt mit");
+          if (now - lastTapToast > 5000) quietInfo("♩ " + z.label + " – spielt jetzt im Takt mit");
           else return;
         } else if (now - lastTapToast > 5000) {
           Z.UI.toast("Drück ▶ (Play), dann werden deine Schläge im Takt aufgenommen", 2600);
@@ -333,6 +333,8 @@ var Z = window.Z || (window.Z = {});
   };
 
   var lastTapToast = 0;
+  // no messages pop up after drawing (they disturbed while painting)
+  function quietInfo() {}
 
   // ---------------- free drawing -> composition ----------------
   // What you draw in free mode is remembered. Switching to "Komponieren" turns it into the piece:
@@ -380,11 +382,11 @@ var Z = window.Z || (window.Z = {});
     var label = inst();
     Z.INSTRUMENTS.forEach(function (i) { if (i.id === inst()) label = i.label; });
     if (res.where && res.where.length) {
-      Z.UI.toast("+ " + what + " · " + label + " · " + res.where.join(" → "), 3000);
+      quietInfo("+ " + what + " · " + label + " · " + res.where.join(" → "), 3000);
       return;
     }
     var sec = res.sec.toFixed(1).replace(".", ",");
-    Z.UI.toast("+ " + what + " · " + label + " · ab Takt " + res.bar + " · " + sec + " Sek.", 2400);
+    quietInfo("+ " + what + " · " + label + " · ab Takt " + res.bar + " · " + sec + " Sek.", 2400);
   }
 
   // a circle draws itself from the top, clockwise; its notes climb through the chord and come back
