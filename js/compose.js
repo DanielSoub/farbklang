@@ -625,6 +625,10 @@ var Z = window.Z || (window.Z = {});
       var here = tracks.filter(function (t) { return !t.voice2 && Math.floor(t.start / STEPS) === sec; });
       var main = here.filter(function (t) { return !t.second; })[0];
       if (!main) { this.put(part, start, 0); return "neu"; }
+      // same instrument already in this bar: the new shape VARIES that melody (its notes replace the
+      // old ones where they overlap). Other instruments stay untouched.
+      var same = here.filter(function (t) { return t.inst === part.inst; })[0];
+      if (same) { this.varyUnit(same, part, start); return "variation"; }
       var mainEnd = 0;
       main.events.forEach(function (e) { mainEnd = Math.max(mainEnd, e.s + e.d); });
       var partLen = trackLen(part), free = STEPS - Math.ceil(mainEnd / 4) * 4;
@@ -651,6 +655,25 @@ var Z = window.Z || (window.Z = {});
       }
       this.put(part, start, 1);
       return "zweite";
+    },
+
+    // vary one melody with the notes of a new shape (same instrument)
+    varyUnit: function (tr, part, barStart) {
+      var total = this.total();
+      var rel0 = barStart - tr.start;
+      if (rel0 < 0) rel0 += total;
+      var lo = 1e9, hi = -1;
+      var add = part.events.map(function (e) {
+        var c = copyEv(e); c.s = e.s + rel0; lo = Math.min(lo, c.s); hi = Math.max(hi, c.s); return c;
+      }).filter(function (e) { return e.s < MAX_LEN; });
+      if (!add.length) return;
+      var keep = tr.events.filter(function (e) { return e.s < lo || e.s > hi; });
+      var varied = { kind: tr.kind, inst: tr.inst, rough: tr.rough, color: tr.color, id: tr.id,
+        second: tr.second, follows: tr.follows, grooved: true,
+        events: keep.concat(add).sort(function (a, b) { return a.s - b.s; }) };
+      this.replace(tr, varied);
+      var need = Math.min(MAX_LEN, Math.min(total, trackLen(varied)));
+      if (need > varied.len) { varied.len = need; this.index(varied); }
     },
 
     // (old) the piece is full: add a harmonic second voice (same colour, once per section),
