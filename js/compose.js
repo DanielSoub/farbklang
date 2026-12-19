@@ -242,12 +242,13 @@ var Z = window.Z || (window.Z = {});
     if (tr.grooved || tr.voice2 || tr.kind === "gerade") return;
     tr.grooved = true;
     var style = tr.second ? "accent" : grooveStyle(tr), evs = tr.events, used = {};
+    var strong = C.style === "praezise"; // precise: the groove of the drawing is more pronounced
     evs.forEach(function (e) { used[e.s] = (used[e.s] || 0) + 1; });
     function move(e, to) { used[e.s]--; e.s = to; used[to] = (used[to] || 0) + 1; }
     evs.forEach(function (e, i) {
       if (style === "dotted" && e.s % 4 === 2 && !used[e.s + 1]) { move(e, e.s + 1); e.d = Math.max(0.5, e.d - 1); }
-      else if (style === "sync" && e.s % 8 === 0 && e.s > 0 && i % 2 === 1 && !used[e.s - 1]) { move(e, e.s - 1); e.d += 1; e.push = true; }
-      else if (style === "swing" && e.s % 4 === 2) e.sw = 0.3;
+      else if (style === "sync" && e.s % 8 === 0 && e.s > 0 && (strong || i % 2 === 1) && !used[e.s - 1]) { move(e, e.s - 1); e.d += 1; e.push = true; }
+      else if (style === "swing" && e.s % 4 === 2) e.sw = strong ? 0.38 : 0.3;
     });
     evs.forEach(function (e) {
       var acc = e.s % 16 === 0 ? 1.15 : e.s % 8 === 0 ? 1.0 : e.s % 4 === 0 ? 0.9 : e.s % 2 === 0 ? 0.74 : 0.64;
@@ -265,8 +266,6 @@ var Z = window.Z || (window.Z = {});
     0: [["kick", 0.42]], 2: [["shaker", 0.09, 0.3]], 4: [["rim", 0.16, -0.2], ["shaker", 0.12, 0.3]], 6: [["shaker", 0.09, 0.3]],
     8: [["shaker", 0.12, 0.3]], 10: [["kick", 0.3], ["shaker", 0.09, 0.3]], 12: [["rim", 0.16, -0.2], ["brush", 0.25], ["shaker", 0.12, 0.3]], 14: [["shaker", 0.09, 0.3]]
   };
-  // the precise mode's calm pulse: soft bass drum on 1 and 3, a whisper of shaker
-  var SIMPLE_BEAT = { 0: [["kick", 0.3]], 8: [["kick", 0.18]], 4: [["shaker", 0.05, 0.3]], 12: [["shaker", 0.05, 0.3]] };
   var duckUntil = 0; // while a new melody is presented, the rest plays a little softer
   // develop a note: 1 = a third higher, 2 = mirrored around the melody's middle, 3 = held longer
   function vary(e, how, tr) {
@@ -1118,9 +1117,12 @@ var Z = window.Z || (window.Z = {});
         if (simple) {
           // precise mode: the game keeps it simple – one soft bass note per bar and a calm pulse
           if (local === 0) Z.Audio.play("epiano", Z.Music.chordTone(h, 0, 0), { when: when, dur: 12 * sd, vel: 0.17 * dk, pan: -0.1 });
+          // the pulse follows YOUR melody: a soft bass drum on the bar's first beat and where your
+          // melody lands on a beat, a whisper of shaker on its in-between notes
           if (!perc.length && !taps.length && (tracks.length || ownBars)) {
-            var sb = SIMPLE_BEAT[local % 16];
-            if (sb) for (var si2 = 0; si2 < sb.length; si2++) Z.Audio.perc(sb[si2][0], { when: when, vel: sb[si2][1] * dk, pan: sb[si2][2] || 0 });
+            if (local === 0) Z.Audio.perc("kick", { when: when, vel: 0.26 * dk });
+            else if (used.length && local % 4 === 0) Z.Audio.perc("kick", { when: when, vel: 0.14 * dk });
+            else if (used.length) Z.Audio.perc("shaker", { when: when, vel: 0.05 * dk, pan: 0.3 });
           }
         } else if (local === 0 || local === 8 || local === 14) {
           var bn = local === 0 ? 0 : local === 8 ? 1 : 2;
