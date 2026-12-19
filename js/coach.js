@@ -20,7 +20,7 @@ var Z = window.Z || (window.Z = {});
     drum: "Trommeln: wähle eine Punkt-Art und tupfe im Takt.",
     erase: "Radierer: wischt Linien und Muster weg – und ihre Melodien gleich mit."
   };
-  var i = -1, hi = null;
+  var i = -1, hi = null, hideTimer = null;
 
   function $(id) { return document.getElementById(id); }
 
@@ -38,10 +38,15 @@ var Z = window.Z || (window.Z = {});
       $("coachText").textContent = s.text;
       $("coachStep").textContent = (i + 1) + " / " + STEPS.length;
       c.classList.add("show");
+      // the window never stays in the way: it goes after a tap or 5 seconds (the button keeps glowing)
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () { Z.Coach.hide(); }, 5000);
       if (hi) hi.classList.remove("coachHi");
       hi = document.querySelector(s.target);
       if (hi) hi.classList.add("coachHi");
     },
+
+    hide: function () { clearTimeout(hideTimer); $("coach").classList.remove("show"); },
 
     // something happened (a colour stroke, a line, compose mode …)
     event: function (name) {
@@ -53,7 +58,7 @@ var Z = window.Z || (window.Z = {});
 
     finish: function (praise) {
       i = -1;
-      $("coach").classList.remove("show");
+      this.hide();
       if (hi) { hi.classList.remove("coachHi"); hi = null; }
       flag("coach_done", "1");
       if (praise) Z.UI.toast("Wunderbar! Jetzt gehört die Leinwand dir. Das ? oben erklärt alles Weitere.", 4500);
@@ -69,6 +74,8 @@ var Z = window.Z || (window.Z = {});
 
   document.addEventListener("DOMContentLoaded", function () {
     var skip = $("coachSkip");
-    if (skip) skip.addEventListener("click", function () { Z.Coach.finish(false); });
+    if (skip) skip.addEventListener("click", function (e) { e.stopPropagation(); Z.Coach.finish(false); });
+    var box = $("coach");
+    if (box) box.addEventListener("click", function () { Z.Coach.hide(); });
   });
 })();
