@@ -8,7 +8,7 @@ var Z = window.Z || (window.Z = {});
     try { if (v === undefined) return localStorage.getItem("farbklang_" + k); localStorage.setItem("farbklang_" + k, v); } catch (e) { return null; }
   }
   var STEPS = [
-    { text: "Wähle unten „Farbe“ und male eine weiche Fläche. Jede Farbe ist eine Tonart.", target: '#tools [data-tool="color"]', done: "color" },
+    { text: "Wähle unten „Farbe“ und male eine weiche Fläche – oder fülle mit „Ausmalen“ eine Fläche. Jede Farbe ist eine Tonart.", target: '#tools [data-tool="color"]', done: ["color", "fill"] },
     { text: "Nimm jetzt die „Linie“ und zeichne über deine Farbe – hör hin, wie sie klingt.", target: '#tools [data-tool="line"]', done: "line" },
     { text: "Tippe oben links auf „Komponieren“ – dein Bild wird zu einem Musikstück.", target: '#modeSwitch [data-mode="compose"]', done: "compose" }
   ];
@@ -50,7 +50,7 @@ var Z = window.Z || (window.Z = {});
 
     // something happened (a colour stroke, a line, compose mode …)
     event: function (name) {
-      if (i < 0 || STEPS[i].done !== name) return;
+      if (i < 0 || [].concat(STEPS[i].done).indexOf(name) < 0) return;
       i++;
       if (i >= STEPS.length) this.finish(true);
       else this.show();

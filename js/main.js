@@ -112,17 +112,22 @@ var Z = window.Z || (window.Z = {});
         rippleAll(x, y, 1.6);
         Z.Audio.swell(0.6);
         if (composing()) {
-          addSection(idx);
+          if (res.took) {                       // like painting: the area's melodies take this key
+            var moved = Z.Compose.recolorUnder(res.pts, 30, idx);
+            if (!moved) addSection(idx);
+          }
           var beat = Z.Compose.fromFill(res.frac, idx, x, y);
           quietInfo("+ Rhythmus: " + beat.charAt(0).toUpperCase() + beat.slice(1));
         } else {
-          Z.Audio.setHarmony(idx);
+          var key = res.took ? idx : Z.Field.at(x, y);
+          if (key < 0) key = idx;
+          Z.Audio.setHarmony(key);
           // the area "rings": a soft chord, bigger areas sound deeper
           for (var k = 0; k < 3; k++) {
-            Z.Audio.play(inst(), Z.Music.chordTone(idx, k * 2, res.frac > 0.1 ? 0 : 1), { when: k * 0.11, vel: 0.45, pan: pan(x), dur: 1.2 });
+            Z.Audio.play(inst(), Z.Music.chordTone(key, k * 2, res.frac > 0.1 ? 0 : 1), { when: k * 0.11, vel: 0.45, pan: pan(x), dur: 1.2 });
           }
           Z.Audio.perc(res.frac > 0.1 ? "kick" : "frame", { vel: 0.5 });
-          logFree({ type: "fill", frac: res.frac, idx: idx, x: x, y: y });
+          logFree({ type: "fill", frac: res.frac, idx: idx, x: x, y: y, took: res.took });
         }
       },
       move: function () {},
@@ -398,7 +403,7 @@ var Z = window.Z || (window.Z = {});
       if (!freeLog.length) return false;
       var C = Z.Compose, cols = [], mel = 0, rhy = 0;
       C.quiet = true;
-      freeLog.forEach(function (e) { if ((e.type === "color" || e.type === "fill") && cols.indexOf(e.idx) < 0) cols.push(e.idx); });
+      freeLog.forEach(function (e) { if ((e.type === "color" || (e.type === "fill" && e.took !== false)) && cols.indexOf(e.idx) < 0) cols.push(e.idx); });
       cols.forEach(function (c) { C.addSection(c); });
       freeLog.forEach(function (e) {
         if (e.type === "line") { if (C.fromLine(e.rec, e.rough, e.inst, e.color)) mel++; }

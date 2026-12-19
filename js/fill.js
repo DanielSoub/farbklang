@@ -64,7 +64,7 @@ var Z = window.Z || (window.Z = {});
       if (!total) return null;
 
       // mask -> image, and remember where the colour went (for the harmony under the pen)
-      var mImg = sc.createImageData(w, h);
+      var mImg = sc.createImageData(w, h), grid = [];
       var md = mImg.data;
       var minX = w, minY = h, maxX = 0, maxY = 0;
       for (var k = 0, q = 3; k < mask.length; k++, q += 4) {
@@ -73,7 +73,7 @@ var Z = window.Z || (window.Z = {});
           var px = k % w, py = (k / w) | 0;
           if (px < minX) minX = px; if (px > maxX) maxX = px;
           if (py < minY) minY = py; if (py > maxY) maxY = py;
-          if (px % 40 === 0 && py % 40 === 0) Z.Field.add(px, py, 52, idx);
+          if (px % 40 === 0 && py % 40 === 0) grid.push({ x: px, y: py });
         }
       }
       sc.putImageData(mImg, 0, 0);
@@ -115,7 +115,23 @@ var Z = window.Z || (window.Z = {});
       pc.drawImage(big, 0, 0);
 
       pending.push({ canvas: paint, a: 0, cx: x, cy: y, color: Z.PALETTE[idx].hex });
-      return { frac: total / (w * h), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+      // the key: the fill sets it like painting – but over another colour only if it now covers
+      // more area than that colour does (a small fill inside a big painted area keeps the old key)
+      if (!grid.length) grid.push({ x: Math.round(x), y: Math.round(y) }); // tiny areas: at least where you tapped
+      var took = this.decide(grid, idx);
+      if (took) grid.forEach(function (p) { Z.Field.add(p.x, p.y, 52, idx); });
+      return { frac: total / (w * h), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, took: took, pts: grid };
+    },
+
+    decide: function (grid, idx) {
+      if (!grid.length) return false;
+      var votes = {}, prev = -1, best = 0;
+      grid.forEach(function (p) { var c = Z.Field.at(p.x, p.y); if (c >= 0 && c !== idx) votes[c] = (votes[c] || 0) + 1; });
+      for (var k in votes) if (votes[k] > best) { best = votes[k]; prev = +k; }
+      if (prev < 0) return true;                       // empty paper (or the same colour): the fill decides
+      var W = Z.Layers.W, H = Z.Layers.H, prevArea = 0;  // how much of the canvas the old colour covers
+      for (var y = 20; y < H; y += 40) for (var x = 20; x < W; x += 40) if (Z.Field.at(x, y) === prev) prevArea++;
+      return grid.length > prevArea;
     },
 
     // fade in, then bake into the colour layer
