@@ -9,7 +9,7 @@ var Z = window.Z || (window.Z = {});
   var data = null, dw = 0, dh = 0;  // frozen ink alpha at CSS resolution
   var tmp = null;
 
-  function radius() { return Z.Snap.coarse ? 26 : 16; }
+  function radius() { return Z.Snap.coarse ? 11 : 7; } // small, so fine patterns stay possible
 
   Z.Snap = {
     on: true,
