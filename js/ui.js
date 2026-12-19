@@ -80,6 +80,13 @@ var Z = window.Z || (window.Z = {});
         C.tempo = (C.tempo + 1) % C.TEMPOS.length;
         self.renderCompose();
       });
+      $("cStyle").addEventListener("click", function () {
+        var C = Z.Compose, next = C.style === "praezise" ? "interpretativ" : "praezise";
+        C.setStyle(next);
+        self.toast(next === "praezise"
+          ? "Präzise: jede Linie + Farbe darunter wird eine Gruppe – das Stück wächst in der Reihenfolge, in der du malst"
+          : "Interpretativ: jede Farbe ist ein Takt, Linien kommen in den Takt ihrer Farbe", 4200);
+      });
       Z.Compose.onChange = function () { self.renderCompose(); };
 
       this.buildInstruments();
@@ -328,6 +335,8 @@ var Z = window.Z || (window.Z = {});
       var C = Z.Compose, tl = $("timeline");
       $("cPlay").classList.toggle("paused", !C.playing);
       $("cTempo").textContent = C.TEMPOS[C.tempo].label;
+      $("cStyle").textContent = C.style === "praezise" ? "Präzise" : "Interpretativ";
+      $("cStyle").classList.toggle("active", C.style === "praezise");
       if (Z.Perform) Z.Perform.syncEcho();
       var secs = C.sections();
       var bar = $("tlSegs");

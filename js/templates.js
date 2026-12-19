@@ -137,7 +137,7 @@ var Z = window.Z || (window.Z = {});
       Z.Audio.setHarmony(0); // no paint yet: the neutral, open sound of the paper
       Z.Compose.quiet = true;
       // one bar per guide line (they take the colours you paint later, in that order)
-      strings.forEach(function () { Z.Compose.addAutoSection(); });
+      if (Z.Compose.style !== "praezise") strings.forEach(function () { Z.Compose.addAutoSection(); });
       strings.forEach(function (s) { melody(s[0], 6, s[2]); });
       Z.Compose.quiet = false;
       Z.Compose.setPlaying(true);

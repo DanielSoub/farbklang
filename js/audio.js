@@ -366,19 +366,19 @@ var Z = window.Z || (window.Z = {});
     var f = mtof(m);
     var out = route(o.pan, 1.0, 0.15);
     var lp = filter("lowpass", 500, 0.6, out);
-    lp.frequency.setValueAtTime(500, t);
-    lp.frequency.linearRampToValueAtTime(2600, t + 0.35);
-    lp.frequency.setTargetAtTime(900, t + 0.4, 1.5);
-    var sum = gain(o.vel * 0.11, lp);
+    lp.frequency.setValueAtTime(400, t);
+    lp.frequency.linearRampToValueAtTime(1300, t + 0.6);   // softer: less bright, blooms slowly
+    lp.frequency.setTargetAtTime(650, t + 0.7, 2.5);
+    var sum = gain(o.vel * 0.085, lp);
     var ratios = [1, 1.51, 2.02, 2.74, 3.38, 4.17, 5.03];
     var amps = [1, 0.7, 0.5, 0.38, 0.28, 0.2, 0.14];
     var first = null;
     for (var k = 0; k < ratios.length; k++) {
       var g = gain(0, sum);
-      var len = (7 - k * 0.7) * (1 - o.rough * 0.5);
+      var len = (11 - k * 1.1) * (1 - o.rough * 0.4);       // rings out much longer
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(amps[k], t + 0.02 + k * 0.01);
-      g.gain.setTargetAtTime(0, t + 0.03, len / 3);
+      g.gain.linearRampToValueAtTime(amps[k], t + 0.12 + k * 0.03); // a gentle swell instead of a hit
+      g.gain.setTargetAtTime(0, t + 0.15, len / 3);
       var x = osc("sine", f * ratios[k], g, t, t + len + 1);
       x.frequency.setValueAtTime(f * ratios[k] * 1.006, t);
       x.frequency.exponentialRampToValueAtTime(f * ratios[k], t + 1.5);
@@ -388,8 +388,8 @@ var Z = window.Z || (window.Z = {});
     var wash = gain(0, filter("bandpass", 3200, 0.8, out));
     noiseSrc(wash, t, t + 4);
     wash.gain.setValueAtTime(0, t);
-    wash.gain.linearRampToValueAtTime(o.vel * 0.012, t + 0.3);
-    wash.gain.setTargetAtTime(0, t + 0.4, 0.9);
+    wash.gain.linearRampToValueAtTime(o.vel * 0.005, t + 0.5);
+    wash.gain.setTargetAtTime(0, t + 0.6, 1.4);
     voice(first);
   };
 

@@ -13,7 +13,8 @@
 var Z = window.Z || (window.Z = {});
 
 (function () {
-  var STEPS = 16, MAX_SECTIONS = 8, MAX_LEN = 64, COMPRESS = 2, MAX_REST = 8; // one section = one bar
+  var STEPS = 16, MAX_LEN = 64, COMPRESS = 2, MAX_REST = 8; // one section = one bar
+  function maxBars() { return C.style === "praezise" ? 16 : 8; }
   var sections = [], tracks = [], perc = [], taps = [];
   var cursor = 0, layer = 0, nextId = 1, varyNext = 0;
   var chosen = [];  // paint colours in the order they were first chosen
@@ -96,7 +97,7 @@ var Z = window.Z || (window.Z = {});
   // a part of a melody starts on its first full beat and never gets longer than the whole loop
   function rebase(evs) {
     evs = evs.map(function (e) { var c = {}; for (var k in e) c[k] = e[k]; return c; });
-    var min = Infinity, max = 0, limit = Math.min(MAX_LEN, C.total()) - 1;
+    var min = Infinity, max = 0, limit = (C.style === "praezise" ? MAX_LEN : Math.min(MAX_LEN, C.total())) - 1;
     evs.forEach(function (e) { min = Math.min(min, e.s); });
     var off = Math.floor(min / 4) * 4;
     evs.forEach(function (e) { e.s -= off; max = Math.max(max, e.s + e.d); });
@@ -343,7 +344,11 @@ var Z = window.Z || (window.Z = {});
     TEMPOS: [{ bpm: 60, label: "Ruhig" }, { bpm: 76, label: "Fließend" }, { bpm: 92, label: "Lebendig" }],
     tempo: 1,
     onChange: null,
-    mute: { mel: false, perc: false, auto: false },  // perform mode: melodies / rhythms on or off
+    mute: { mel: false, perc: false, auto: false },
+    // "interpretativ": every colour is one bar (in painting order), lines go into their colour's bar.
+    // "praezise": a line / pattern and the colour under it are one group; the piece is built in the
+    //   order you draw – every new line gets its own new bars at the end, in the key of its colour.
+    style: "interpretativ",  // perform mode: melodies / rhythms on or off
     STEPS: STEPS,
 
     stepDur: function () { return 60 / this.TEMPOS[this.tempo].bpm / 4; },
@@ -379,13 +384,14 @@ var Z = window.Z || (window.Z = {});
     // returns false (nothing new), true (2 bars added) or { i } (piece full: section i now has this colour)
     addSection: function (h) {
       if (chosen.indexOf(h) < 0) chosen.push(h);
+      if (this.style === "praezise") return false;     // here only a drawn line makes bars
       // every colour gets exactly one bar – painting the same colour again adds nothing
       if (sections.some(function (sec) { return sec.h === h && !sec.auto; })) return false;
       // a bar without a colour yet (template / drawn before any colour) takes the first new colour
       for (var a0 = 0; a0 < sections.length; a0++) {
         if (sections[a0].auto) { sections[a0] = { h: h }; this.changed(); return true; }
       }
-      if (sections.length >= MAX_SECTIONS) {
+      if (sections.length >= maxBars()) {
         // the piece is full: a NEW colour still gets its bars. It takes them from the colour with the
         // most bars; if several have the same number, from the one chosen first.
         if (sections.some(function (sec) { return sec.h === h; })) return false;
@@ -432,6 +438,18 @@ var Z = window.Z || (window.Z = {});
         if (under) hit.push(tr);
       }
       if (!hit.length) return null;
+      if (this.style === "praezise") {               // the group (line + colour) changes its key
+        var total0 = this.total(), from = 999, to = 0;
+        hit.forEach(function (tr) {
+          for (var q = 0; q < tr.len; q += 4) {
+            var n = Math.floor(((tr.start + q) % total0) / STEPS);
+            if (sections[n]) { sections[n] = { h: h }; from = Math.min(from, n + 1); to = Math.max(to, n + 1); }
+          }
+        });
+        if (this.playing && sections[Math.floor((shown % total0) / STEPS)] && sections[Math.floor((shown % total0) / STEPS)].h === h) Z.Audio.setHarmony(h);
+        this.changed();
+        return { from: from, to: to };
+      }
       var sec = sectionFor(h);
       if (sec < 0) return null;
       var start = sec * STEPS;
@@ -460,6 +478,7 @@ var Z = window.Z || (window.Z = {});
     place: function (tr) {
       if (!tr.events.length) return null;
       var segs = splitByColor(tr.events);
+      if (this.style === "praezise") return this.placeChrono(tr, segs);
       if (!segs) return this.placeSeq(tr);
       var where = [], first = null;
       for (var i = 0; i < segs.length; i++) {
@@ -483,6 +502,45 @@ var Z = window.Z || (window.Z = {});
         this.put(part, sf.i * STEPS, 0);
         if (!first) first = { bar: sf.i + 1, bars: part.len / 16, sec: part.len * this.stepDur() };
         where.push(label);
+      }
+      this.changed();
+      if (first) first.where = where;
+      return first;
+    },
+
+    // precise mode: the line (or each part of it over different colours) gets new bars at the end
+    // of the piece, in the key of the colour under it – the piece grows in the order you draw.
+    placeChrono: function (tr, segs) {
+      var lastH = sections.length ? sections[sections.length - 1].h : Z.Audio.harmony;
+      if (!segs) segs = [{ c: lastH, events: tr.events }];
+      var where = [], first = null;
+      for (var i = 0; i < segs.length; i++) {
+        var sg = segs[i], h = sg.c >= 0 ? sg.c : lastH;
+        var part = { kind: tr.kind, inst: tr.inst, rough: tr.rough, color: tr.color, events: rebase(sg.events) };
+        if (i > 0) { // the last note of the previous part rings on into this one
+          var prevEv = segs[i - 1].events, echo = copyEv(prevEv[prevEv.length - 1]);
+          echo.s = 0; echo.d = 2; echo.v = 0.26;
+          part.events.forEach(function (e) { e.s += 2; });
+          part.events.unshift(echo);
+        }
+        var bars = Math.max(1, Math.ceil(trackLen(part) / STEPS));
+        if (sections.length + bars > maxBars()) {
+          // the piece is full: the latest group in this colour gets richer, otherwise round and round
+          var target = -1;
+          for (var k = sections.length - 1; k >= 0; k--) if (sections[k].h === h) { target = k; break; }
+          if (target < 0) { target = varyNext % Math.max(1, sections.length); varyNext++; }
+          var mode = this.enrich(part, target, true);
+          where.push((mode === "zweite" ? "2. Stimme in Takt " : "Variation in Takt ") + (target + 1));
+          if (!first) first = { bar: target + 1, sec: STEPS * this.stepDur() };
+          lastH = h;
+          continue;
+        }
+        var startBar = sections.length;
+        for (var b = 0; b < bars; b++) sections.push({ h: h });
+        this.put(part, startBar * STEPS, 0);
+        if (!first) first = { bar: startBar + 1, bars: bars, sec: part.len * this.stepDur() };
+        where.push((sg.c >= 0 ? Z.PALETTE[h].name : "Papier") + " (Takt " + (startBar + 1) + (bars > 1 ? "–" + (startBar + bars) : "") + ")");
+        lastH = h;
       }
       this.changed();
       if (first) first.where = where;
@@ -514,10 +572,11 @@ var Z = window.Z || (window.Z = {});
     // which bar a stroke at (x, y) would go into: { i, isNew } (for the highlight in the timeline)
     targetFor: function (x, y) {
       var c = Z.Field.at(x, y), n = sections.length;
+      if (this.style === "praezise") return n < maxBars() ? { i: n, isNew: true } : { i: Math.max(0, n - 1), isNew: false };
       if (c >= 0) {
         for (var i = 0; i < n; i++) if (sections[i].h === c && !sections[i].auto) return { i: i, isNew: false };
         for (var a = 0; a < n; a++) if (sections[a].auto) return { i: a, isNew: false };
-        return n < MAX_SECTIONS ? { i: n, isNew: true } : { i: 0, isNew: false };
+        return n < maxBars() ? { i: n, isNew: true } : { i: 0, isNew: false };
       }
       if (!n) return { i: 0, isNew: true };
       var startSec = Math.floor(cursor / STEPS) % n;
@@ -526,9 +585,11 @@ var Z = window.Z || (window.Z = {});
       return { i: varyNext % n, isNew: false };
     },
 
+    setStyle: function (st) { this.style = st; this.changed(); },
+
     // a bar without a colour (for templates); the first colours painted take these bars over
     addAutoSection: function () {
-      if (sections.length >= MAX_SECTIONS) return;
+      if (sections.length >= maxBars()) return;
       sections.push({ h: Z.Audio.harmony, auto: true });
       this.changed();
     },
