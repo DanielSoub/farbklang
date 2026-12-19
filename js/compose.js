@@ -426,16 +426,18 @@ var Z = window.Z || (window.Z = {});
       for (var i = 0; i < tracks.length; i++) {
         var tr = tracks[i];
         if (tr.voice2) continue;
-        var under = false;
-        for (var k = 0; k < tr.events.length && !under; k++) {
+        // only when a good part of the melody is really under the brush (not just one note at its edge)
+        var under = 0, counted = 0;
+        for (var k = 0; k < tr.events.length; k++) {
           var e = tr.events[k];
           if (e.x === undefined) continue;
+          counted++;
           for (var p = 0; p < path.length; p++) {
             var dx = path[p].x - e.x, dy = path[p].y - e.y;
-            if (dx * dx + dy * dy <= r2) { under = true; break; }
+            if (dx * dx + dy * dy <= r2) { under++; break; }
           }
         }
-        if (under) hit.push(tr);
+        if (counted && under / counted >= 0.5) hit.push(tr);
       }
       if (!hit.length) return null;
       if (this.style === "praezise") {               // the group (line + colour) changes its key
@@ -479,6 +481,15 @@ var Z = window.Z || (window.Z = {});
       if (!tr.events.length) return null;
       var segs = splitByColor(tr.events);
       if (this.style === "praezise") return this.placeChrono(tr, segs);
+      // interpretive: a line stays whole and belongs to the colour it mostly lies on
+      // (where it started counts double) – it doesn't jump just because it touched another colour
+      if (segs && segs.length > 1) {
+        var score = {}, firstC = Z.Field.at(tr.events[0].x, tr.events[0].y), best = segs[0].c, bestV = -1;
+        segs.forEach(function (sg) { score[sg.c] = (score[sg.c] || 0) + sg.events.length; });
+        if (firstC >= 0) score[firstC] = (score[firstC] || 0) * 2;
+        for (var key in score) if (score[key] > bestV) { bestV = score[key]; best = +key; }
+        segs = [{ c: best, events: tr.events }];
+      }
       if (!segs) return this.placeSeq(tr);
       var where = [], first = null;
       for (var i = 0; i < segs.length; i++) {

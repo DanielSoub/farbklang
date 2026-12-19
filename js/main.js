@@ -93,7 +93,7 @@ var Z = window.Z || (window.Z = {});
         Z.Audio.setActivity(0.12);
         if (!composing()) { logFree({ type: "color", idx: s.idx }); return; }
         // painted over lines / patterns? Then their bars change to this colour's key.
-        var res = Z.Compose.recolorUnder(s.path, s.R * 0.6, s.idx);
+        var res = Z.Compose.recolorUnder(s.path, s.R * 0.45, s.idx);
         if (res) {
           var p = Z.PALETTE[s.idx];
           var bars = res.from === res.to ? "Takt " + res.from : "Takte " + res.from + "–" + res.to;

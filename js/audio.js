@@ -427,7 +427,7 @@ var Z = window.Z || (window.Z = {});
     klavier:   { dir: "klavier",    lp: 3600, attack: 0.005, rel: 0.6, damper: true, gain: 1.0, rev: 0.6, dly: 0.12 },
     epiano:    { dir: "epiano",     lp: 3000, attack: 0.006, rel: 0.9, damper: true, gain: 1.05, rev: 0.65, dly: 0.25, chorus: 6 },
     harfe:     { dir: "harfe",      lp: 4600, attack: 0.004, rel: 1.6, gain: 1.05, rev: 0.8, dly: 0.2 },
-    streicher: { dir: "streicher",  lp: 2900, attack: 0.2, rel: 1.0, sustain: true, gain: 0.9, rev: 0.9, dly: 0.1, chorus: 7 },
+    streicher: { dir: "streicher",  lp: 1750, attack: 0.42, rel: 1.7, sustain: true, gain: 1.0, rev: 1.0, dly: 0.08, chorus: 9, three: true, vib: 7 },
     floete:    { dir: "floete",     lp: 4200, attack: 0.07, rel: 0.45, sustain: true, gain: 0.85, rev: 0.8, dly: 0.3 },
     kalimba:   { dir: "kalimba",    lp: 5200, attack: 0.003, rel: 1.0, gain: 1.15, rev: 0.6, dly: 0.3 },
     glocken:   { dir: "celesta",    lp: 6000, attack: 0.004, rel: 1.6, gain: 0.95, rev: 0.9, dly: 0.35 },
@@ -491,13 +491,25 @@ var Z = window.Z || (window.Z = {});
       env.gain.setTargetAtTime(0, t + Math.min(len * 0.7, 0.4 + (1 - r) * 2.5), cfg.rel / 2);
     }
     if (r > 0.5) env.gain.setTargetAtTime(0, t + 0.12 + (1 - r) * 0.4, 0.12); // jagged = short and plucky
-    var dets = cfg.chorus ? [-cfg.chorus, cfg.chorus] : [0], first = null;
+    var dets = cfg.chorus ? (cfg.three ? [-cfg.chorus, 0, cfg.chorus] : [-cfg.chorus, cfg.chorus]) : [0], first = null;
+    // a gentle, slow vibrato (makes held notes breathe instead of sounding mechanical)
+    var vibG = null;
+    if (cfg.vib) {
+      var lfo = osc("sine", 4.6 + Math.random() * 0.8, null, t, stop + 0.1);
+      vibG = gain(0);
+      lfo.connect(vibG);
+      vibG.gain.setValueAtTime(0, t);
+      vibG.gain.linearRampToValueAtTime(cfg.vib, t + 0.7);
+    }
     for (var i = 0; i < dets.length; i++) {
       var src = ac.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = rate;
-      if (src.detune) src.detune.value = dets[i];
-      src.connect(gain(dets.length > 1 ? 0.62 : 1, env));
+      if (src.detune) {
+        src.detune.value = dets[i] + (Math.random() - 0.5) * 3;
+        if (vibG) vibG.connect(src.detune);
+      }
+      src.connect(gain(dets.length > 2 ? 0.48 : dets.length > 1 ? 0.62 : 1, env));
       src.start(t);
       src.stop(stop + 0.05);
       if (building) building.push(src);
