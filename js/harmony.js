@@ -122,6 +122,11 @@ var Z = window.Z || (window.Z = {});
       return best;
     },
     count: function () { return blobs.length; },
+    dump: function () { return blobs.map(function (b) { return { x: b.x, y: b.y, r: b.r, i: b.i }; }); },
+    load: function (arr, sx, sy) {
+      sx = sx || 1; sy = sy || 1;
+      blobs = (arr || []).map(function (b) { return { x: b.x * sx, y: b.y * sy, r: b.r * Math.min(sx, sy), i: b.i }; });
+    },
     // up to n spots where colour idx was painted (spread over the whole area)
     sample: function (idx, n) {
       var mine = blobs.filter(function (b) { return b.i === idx; }), out = [];

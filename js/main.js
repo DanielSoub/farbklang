@@ -148,7 +148,9 @@ var Z = window.Z || (window.Z = {});
         Z.Ink.move(x, y);
         s.fx = x; s.fy = y;
         // offer a snap target for the end (shown as a little ring), once the line has left its start
+        var hadHint = !!Z.Snap.hint;
         Z.Snap.hint = Math.hypot(x - s.sx, y - s.sy) > 40 ? Z.Snap.find(x, y) : null;
+        if (Z.Snap.hint && !hadHint) Z.Haptic.buzz(14); // feel the magnet
         // look at the line in small even steps to judge how jagged it is
         var d = Math.hypot(x - s.rx, y - s.ry);
         if (d < 7) return;
@@ -182,6 +184,7 @@ var Z = window.Z || (window.Z = {});
         var m = Z.Music.noteForT(1 - y / Z.Layers.H, Z.Audio.harmony, undefined, undefined, s.lv);
         var o = { rough: s.rough, pan: pan(x), vel: 0.55 + s.rough * 0.2, dur: 0.2 + (1 - s.rough) * 0.6 };
         Z.Audio.play(inst(), m, o);
+        Z.Haptic.buzz(6);
         // very jagged lines may add a crunchy neighbour note
         if (s.lv === 0 && s.rough > 0.6 && Math.random() < 0.3) Z.Audio.play(inst(), m + (Math.random() < 0.5 ? 1 : -1), { rough: s.rough, pan: o.pan, vel: 0.3, dur: 0.2 });
         rippleAll(x, y, 0.6 + (1 - s.rough) * 0.6);
@@ -302,6 +305,35 @@ var Z = window.Z || (window.Z = {});
       }
     },
 
+    // eraser: wipes lines and patterns away (and the melodies that were mostly wiped)
+    erase: {
+      R: function () { return [9, 18, 32][Z.UI.eraseSize]; },
+      down: function (s, x, y) { s.path = [{ x: x, y: y }]; s.lx = x; s.ly = y; this.wipe(x, y, x, y); },
+      move: function (s, x, y) {
+        this.wipe(s.lx, s.ly, x, y);
+        if (Math.hypot(x - s.lx, y - s.ly) > 4) s.path.push({ x: x, y: y });
+        if (Math.hypot(x - s.lx, y - s.ly) > 30) Z.Haptic.buzz(4);
+        s.lx = x; s.ly = y;
+      },
+      wipe: function (ax, ay, bx, by) {
+        var r = this.R();
+        Z.Layers.eachSym(Z.Layers.inkCtx, function (c) {
+          c.globalCompositeOperation = "destination-out";
+          c.lineCap = "round"; c.lineWidth = r * 2;
+          c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx + 0.01, by); c.stroke();
+        });
+      },
+      up: function (s) {
+        // all mirrored copies of the wiped path count
+        var all = [];
+        s.path.forEach(function (p) { all = all.concat(Z.Sym.points(p.x, p.y)); });
+        var r = this.R() + 6;
+        if (composing()) Z.Compose.eraseUnder(all, r);
+        else Z.FreeLog.eraseUnder(all, r);
+      },
+      preview: function (s, ctx) {}
+    },
+
     // tap dots = drum hits. The chosen kind of dot is the drum; in composition mode they are recorded in time.
     drum: {
       down: function (s, x, y) { s.lx = x; s.ly = y; this.hit(x, y, 1); },
@@ -315,6 +347,7 @@ var Z = window.Z || (window.Z = {});
         followHarmony(x, y);
         Z.Drums.dot(x, y, z);
         Z.Drums.play(z.id, { vel: v * z.vel, pan: pan(x), n: n, h: Z.Audio.harmony });
+        Z.Haptic.buzz(z.r > 5 ? 16 : 8);
         rippleAll(x, y, 0.9);
         if (!composing()) return;
         var now = performance.now();
@@ -342,6 +375,23 @@ var Z = window.Z || (window.Z = {});
   Z.FreeLog = {
     size: function () { return freeLog.length; },
     save: function () { return freeLog.slice(); },
+    // the eraser took away most of a drawing: forget it (so it doesn't become music later)
+    eraseUnder: function (path, r) {
+      var r2 = r * r;
+      function under(pts) {
+        if (!pts.length) return false;
+        var n = 0;
+        pts.forEach(function (q) { for (var i = 0; i < path.length; i++) { var dx = path[i].x - q.x, dy = path[i].y - q.y; if (dx * dx + dy * dy <= r2) { n++; break; } } });
+        return n / pts.length >= 0.5;
+      }
+      freeLog = freeLog.filter(function (e) {
+        if (e.type === "line") return !under(e.rec);
+        if (e.type === "pattern") return !under(e.sum.items);
+        if (e.type === "straight") return !under([{ x: e.ax, y: e.ay }, { x: (e.ax + e.bx) / 2, y: (e.ay + e.by) / 2 }, { x: e.bx, y: e.by }]);
+        if (e.type === "circle") { var ring = []; for (var k = 0; k < 8; k++) ring.push({ x: e.cx + Math.cos(k * 0.785) * e.r, y: e.cy + Math.sin(k * 0.785) * e.r }); return !under(ring); }
+        return true;
+      });
+    },
     restore: function (arr) { freeLog = (arr || []).slice(); },
     clear: function () { freeLog = []; },
     flush: function () {
@@ -400,6 +450,7 @@ var Z = window.Z || (window.Z = {});
       var k = a.played, half = Math.floor(a.n / 2), step = k <= half ? k : a.n - k;
       var ang = -Math.PI / 2 + k / a.n * Math.PI * 2, nx = a.cx + Math.cos(ang) * a.r, ny = a.cy + Math.sin(ang) * a.r;
       Z.Audio.play(a.inst, Z.Music.chordTone(Z.Audio.harmony, step, o), { pan: pan(nx), vel: 0.45, rough: 0.1, dur: 0.4 });
+      Z.Haptic.buzz(5);
       rippleAll(nx, ny, 0.7);
       a.played++;
     }
@@ -422,6 +473,7 @@ var Z = window.Z || (window.Z = {});
         var t = a.played / (a.n - 1);
         var nx = a.ax + (a.bx - a.ax) * t, ny = a.ay + (a.by - a.ay) * t;
         Z.Audio.play(a.inst, Z.Music.noteForY(ny, Z.Layers.H, Z.Audio.harmony), { rough: 0.3, pan: pan(nx), vel: 0.5, dur: 0.3 });
+        Z.Haptic.buzz(5);
         rippleAll(nx, ny, 0.8);
         a.played++;
       }
@@ -445,6 +497,7 @@ var Z = window.Z || (window.Z = {});
     Z.Layers.snapshot();
     Z.Ink.color = Z.Ink.colorFor(Z.UI.inkColor);
     Z.Snap.coarse = e.pointerType !== "mouse";
+    Z.Haptic.touch = e.pointerType !== "mouse";
     Z.Snap.hint = null;
     if (Z.UI.tool === "line" || Z.UI.tool === "straight" || Z.UI.tool === "circle") Z.Snap.freeze();
     active = { id: e.pointerId, tool: Z.UI.tool };
@@ -474,8 +527,12 @@ var Z = window.Z || (window.Z = {});
     if (!active || e.pointerId !== active.id) return;
     if (active.perform) { Z.Perform.up(); active = null; return; }
     Z.UI.showTarget(null);
-    Tools[active.tool].up(active);
+    var tool = active.tool;
+    Tools[tool].up(active);
     active = null;
+    Z.Store.strokes++;
+    Z.Store.touch();
+    Z.Coach.event(tool === "straight" || tool === "circle" ? "line" : tool);
     document.body.classList.remove("drawing");
   }
   canvas.addEventListener("pointerup", end);
@@ -496,6 +553,7 @@ var Z = window.Z || (window.Z = {});
     Z.Patterns.update(dt);
     updateAnims(dt);
     Z.FX.update(dt);
+    Z.Idle.update(dt);
     if (Z.Compose.on) Z.UI.updatePlayhead(Z.Compose.position());
 
     var L = Z.Layers, ctx = L.ctx;
@@ -522,9 +580,14 @@ var Z = window.Z || (window.Z = {});
     if (active && active.tool === "straight") Tools.straight.preview(active, ctx);
     if (active && active.tool === "circle") Tools.circle.preview(active, ctx);
     if (active) Z.Snap.draw(ctx);
+    Z.Idle.draw(ctx, L.W, L.H);
     Z.FX.draw(ctx);
     Z.Perform.draw(ctx);
     // brush preview for the mouse
+    if (hover && Z.UI.tool === "erase") {
+      ctx.save(); ctx.strokeStyle = "rgba(29,26,36,0.35)"; ctx.setLineDash([2, 4]);
+      ctx.beginPath(); ctx.arc(hover.x, hover.y, Tools.erase.R(), 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
     if (hover && Z.UI.tool === "color" && !active) {
       ctx.save();
       ctx.strokeStyle = "rgba(29,26,36,0.18)";

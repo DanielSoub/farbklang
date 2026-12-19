@@ -265,6 +265,8 @@ var Z = window.Z || (window.Z = {});
     0: [["kick", 0.42]], 2: [["shaker", 0.09, 0.3]], 4: [["rim", 0.16, -0.2], ["shaker", 0.12, 0.3]], 6: [["shaker", 0.09, 0.3]],
     8: [["shaker", 0.12, 0.3]], 10: [["kick", 0.3], ["shaker", 0.09, 0.3]], 12: [["rim", 0.16, -0.2], ["brush", 0.25], ["shaker", 0.12, 0.3]], 14: [["shaker", 0.09, 0.3]]
   };
+  // the precise mode's calm pulse: soft bass drum on 1 and 3, a whisper of shaker
+  var SIMPLE_BEAT = { 0: [["kick", 0.3]], 8: [["kick", 0.18]], 4: [["shaker", 0.05, 0.3]], 12: [["shaker", 0.05, 0.3]] };
   var duckUntil = 0; // while a new melody is presented, the rest plays a little softer
   // develop a note: 1 = a third higher, 2 = mirrored around the melody's middle, 3 = held longer
   function vary(e, how, tr) {
@@ -358,7 +360,7 @@ var Z = window.Z || (window.Z = {});
     // "interpretativ": every colour is one bar (in painting order), lines go into their colour's bar.
     // "praezise": a line / pattern and the colour under it are one group; the piece is built in the
     //   order you draw – every new line gets its own new bars at the end, in the key of its colour.
-    style: "interpretativ",  // perform mode: melodies / rhythms on or off
+    style: "praezise",      // default: precise
     STEPS: STEPS,
 
     stepDur: function () { return 60 / this.TEMPOS[this.tempo].bpm / 4; },
@@ -794,7 +796,85 @@ var Z = window.Z || (window.Z = {});
       step = step % this.total();
       this.changed();
     },
-    clear: function () { sections = []; tracks = []; perc = []; taps = []; chosen = []; cursor = 0; layer = 0; step = 0; this.changed(); },
+    clear: function () {
+      sections = []; tracks = []; perc = []; taps = []; chosen = []; cursor = 0; layer = 0; step = 0;
+      this.solo = -1; this.mutedBars = {}; this.loopedOnce = false;
+      this.changed();
+    },
+
+    // ---------- timeline: listen to one bar, or mute one ----------
+    solo: -1,
+    mutedBars: {},
+    loopedOnce: false,
+    toggleSolo: function (i) { this.solo = this.solo === i ? -1 : i; this.changed(); return this.solo === i; },
+    toggleMute: function (i) { this.mutedBars[i] = !this.mutedBars[i]; this.changed(); return this.mutedBars[i]; },
+
+    // ---------- eraser: melodies that were mostly wiped away leave the piece ----------
+    eraseUnder: function (path, r) {
+      if (!tracks.length || !path.length) return 0;
+      var r2 = r * r, changed = 0, self = this;
+      function wiped(e) {
+        if (e.x === undefined) return false;
+        for (var p = 0; p < path.length; p++) {
+          var dx = path[p].x - e.x, dy = path[p].y - e.y;
+          if (dx * dx + dy * dy <= r2) return true;
+        }
+        return false;
+      }
+      // only the notes under the eraser go; a melody with (almost) nothing left leaves the piece
+      tracks.slice().forEach(function (tr) {
+        if (tr.voice2) return;
+        var keep = tr.events.filter(function (e) { return !wiped(e); });
+        if (keep.length === tr.events.length) return;
+        changed++;
+        var i = tracks.indexOf(tr);
+        if (keep.length < 2) {
+          tracks.splice(i, 1);
+          tracks = tracks.filter(function (t) { return !(t.voice2 && t.mainId === tr.id); });
+          return;
+        }
+        var copy = {};
+        for (var k in tr) copy[k] = tr[k];           // a new object, so undo keeps the old one
+        copy.events = keep;
+        self.index(copy);
+        tracks[i] = copy;
+      });
+      if (changed) this.changed();
+      return changed;
+    },
+
+    // ---------- autosave ----------
+    exportState: function () {
+      return {
+        sections: sections.slice(), perc: perc.slice(), taps: taps.slice(), chosen: chosen.slice(),
+        cursor: cursor, layer: layer, nextId: nextId, varyNext: varyNext, style: this.style, tempo: this.tempo,
+        tracks: tracks.map(function (t) {
+          var c = {};
+          for (var k in t) if (k !== "byStep" && k.charAt(0) !== "_" && k !== "fresh") c[k] = t[k];
+          return c;
+        })
+      };
+    },
+    importState: function (st, sx, sy) {
+      if (!st) return;
+      sx = sx || 1; sy = sy || 1;
+      sections = (st.sections || []).slice(); perc = (st.perc || []).slice(); taps = (st.taps || []).slice();
+      chosen = (st.chosen || []).slice(); cursor = st.cursor || 0; layer = st.layer || 0;
+      varyNext = st.varyNext || 0; this.style = st.style || "praezise";
+      if (st.tempo !== undefined) this.tempo = st.tempo;
+      var self = this, maxId = 0;
+      tracks = (st.tracks || []).map(function (t) {
+        t.events.forEach(function (e) { if (e.x !== undefined) { e.x *= sx; e.y *= sy; } });
+        maxId = Math.max(maxId, t.id || 0);
+        self.index(t);
+        return t;
+      });
+      perc.forEach(function (p) { p.x *= sx; p.y *= sy; });
+      taps.forEach(function (p) { p.x *= sx; p.y *= sy; });
+      nextId = Math.max(st.nextId || 1, maxId + 1);
+      this.solo = -1; this.mutedBars = {}; this.loopedOnce = false;
+      this.changed();
+    },
 
     // a freehand line: pts = [{x, y, ms, c (corner)}]
     // smooth = flowing legato on eighths (a flat stroke = a held note), jagged = short staccato notes on the corners
@@ -952,11 +1032,20 @@ var Z = window.Z || (window.Z = {});
       if (nextTime < now - 0.2) nextTime = now + 0.05; // tab was asleep: catch up gently
       while (nextTime < now + 0.15) {
         step = step % this.total();
+        // one bar chosen in the timeline: only that bar loops
+        if (this.solo >= 0 && this.solo < sections.length && Math.floor(step / STEPS) !== this.solo) step = this.solo * STEPS;
+        // the piece played through once (with melodies): a little moment of joy
+        if (step === 0 && tracks.length && !this.loopedOnce && this.solo < 0) {
+          this.loopedOnce = true;
+          var lw = Math.max(0, (nextTime - now) * 1000), fh = sections.length ? sections[0].h : 0;
+          setTimeout(function () { if (C.on) { Z.FX.bloom(Z.PALETTE[fh].hex); Z.Audio.colorChime(fh); } }, lw);
+        }
         this.playStep(step, nextTime, now);
         queue.push({ s: step, t: nextTime });
         lastSched = { s: step, t: nextTime };
         nextTime += this.stepDur();
         step++;
+        if (this.solo >= 0 && step >= (this.solo + 1) * STEPS) step = this.solo * STEPS;
       }
     },
 
@@ -976,7 +1065,8 @@ var Z = window.Z || (window.Z = {});
         }, Math.max(0, when * 1000));
       }
       // melodies: this section's own – or, where nothing is drawn yet, what was drawn so far, looped
-      var src = this.mute.mel ? null : sourceFor(sec), used = [];
+      var barMuted = !!this.mutedBars[sec];
+      var src = this.mute.mel || barMuted ? null : sourceFor(sec), used = [];
       if (src) {
         var A = src.span.A, L = src.span.E - A, lp = local;
         if (lp < A || lp >= src.span.E) lp = A + (((lp - A) % L) + L) % L;
@@ -1021,22 +1111,29 @@ var Z = window.Z || (window.Z = {});
       }
       // accompaniment by the game: a soft bass in every bar; a flowing harp where you haven't drawn
       // a melody yet. The more you draw, the more the piece is yours and the game holds back.
-      if (!this.mute.auto && sections.length) {
+      if (!this.mute.auto && sections.length && !barMuted) {
         var ownBars = spans.filter(function (x) { return !!x; }).length;
         var gameShare = 1 - ownBars / sections.length;
-        var dk = T < duckUntil ? 0.6 : 1;
-        if (local === 0 || local === 8 || local === 14) {
+        var dk = T < duckUntil ? 0.6 : 1, simple = this.style === "praezise";
+        if (simple) {
+          // precise mode: the game keeps it simple – one soft bass note per bar and a calm pulse
+          if (local === 0) Z.Audio.play("epiano", Z.Music.chordTone(h, 0, 0), { when: when, dur: 12 * sd, vel: 0.17 * dk, pan: -0.1 });
+          if (!perc.length && !taps.length && (tracks.length || ownBars)) {
+            var sb = SIMPLE_BEAT[local % 16];
+            if (sb) for (var si2 = 0; si2 < sb.length; si2++) Z.Audio.perc(sb[si2][0], { when: when, vel: sb[si2][1] * dk, pan: sb[si2][2] || 0 });
+          }
+        } else if (local === 0 || local === 8 || local === 14) {
           var bn = local === 0 ? 0 : local === 8 ? 1 : 2;
           Z.Audio.play("epiano", Z.Music.chordTone(h, bn, 0), { when: when, dur: (local === 14 ? 2 : 7) * sd, vel: (local === 0 ? 0.22 : local === 8 ? 0.16 : 0.11) * dk, pan: -0.15 });
         }
-        if (!spans[sec] && local % 2 === 0) {
+        if (!simple && !spans[sec] && local % 2 === 0) {
           var am = Z.Music.chordTone(h, ARP[(local / 2) % ARP.length], 1);
           if (!clashes(am, used) && used.length < MAX_VOICES_AT_ONCE) {
             Z.Audio.play("harfe", am, { when: when + (local % 4 === 2 ? 0.25 * sd : 0), dur: 3 * sd, vel: ((local % 8 === 0 ? 0.13 : 0.09) + 0.05 * gameShare) * dk, pan: 0.25 });
           }
         }
         // a calm, soft downtempo beat – only as long as you haven't made rhythms yourself
-        if (!perc.length && !taps.length && (tracks.length || ownBars)) {
+        if (!simple && !perc.length && !taps.length && (tracks.length || ownBars)) {
           var b16 = local % 16, hit = BEAT[b16];
           if (hit) for (var bi = 0; bi < hit.length; bi++) Z.Audio.perc(hit[bi][0], { when: when + (b16 % 4 === 2 ? 0.2 * sd : 0), vel: hit[bi][1] * dk, pan: hit[bi][2] || 0 });
         }

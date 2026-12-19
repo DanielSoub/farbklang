@@ -20,6 +20,9 @@ var Z = window.Z || (window.Z = {});
     inkColor: -1,    // -1 = black ink, else palette index
     colorSize: 1,
     lineSize: 1,
+    lineKind: "line",  // the last kind used in the "Linie" group: line / straight / circle
+    eraseSize: 1,
+    more: false,       // the "⋯ Mehr" drawer is open
     pattern: "bluete",
     drum: "frame",
     instrument: "glas",
@@ -29,7 +32,10 @@ var Z = window.Z || (window.Z = {});
       var self = this;
       var tools = document.querySelectorAll("#tools button");
       for (var i = 0; i < tools.length; i++) {
-        tools[i].addEventListener("click", function () { self.setTool(this.getAttribute("data-tool")); });
+        tools[i].addEventListener("click", function () {
+          var t = this.getAttribute("data-tool");
+          self.setTool(t === "line" ? self.lineKind : t);
+        });
       }
       $("bSym").addEventListener("click", function () { self.cycleSym(); });
       $("bUndo").addEventListener("click", function () { self.undo(); });
@@ -49,7 +55,9 @@ var Z = window.Z || (window.Z = {});
         this.title = min ? "Menü ausklappen" : "Menü einklappen";
         self.closePanels();
       });
-      $("bHelp").addEventListener("click", function () { $("intro").classList.remove("hidden"); });
+      $("bHelp").addEventListener("click", function () { $("help").classList.remove("hidden"); });
+      $("helpClose").addEventListener("click", function () { $("help").classList.add("hidden"); });
+      $("cRec").addEventListener("click", function () { Z.Rec.toggle(); });
       $("start").addEventListener("click", function () {
         Z.Audio.init();
         $("intro").classList.add("hidden");
@@ -60,12 +68,25 @@ var Z = window.Z || (window.Z = {});
         tpls[tp].addEventListener("click", function () {
           var id = this.getAttribute("data-tpl");
           $("startPanel").classList.add("hidden");
-          if (!id) return;
           Z.Audio.init();
+          if (id === "resume") {                       // continue where you left off
+            var st = self.resumeState;
+            if (!st) return;
+            Z.Store.restore(st, function (mode) {
+              self.setTool(self.tool); self.buildInstruments();
+              $("bSym").classList.toggle("on", Z.Sym.mode > 0);
+              if (mode !== self.mode) self.setMode(mode);
+              self.toast("Willkommen zurück", 2200);
+            });
+            return;
+          }
+          if (!id) { Z.Coach.start(); return; }
           Z.Layers.snapshot();
           Z.Templates.apply(id);
           var name = this.textContent;
           self.toast("Vorlage „" + name + "“ · die Beispiel-Melodie läuft. Male Farben darüber oder fülle Flächen aus.", 4200);
+          Z.Store.strokes++; Z.Store.touch();
+          setTimeout(function () { Z.Coach.start(); }, 4500);
         });
       }
 
@@ -78,11 +99,13 @@ var Z = window.Z || (window.Z = {});
       $("cTempo").addEventListener("click", function () {
         var C = Z.Compose;
         C.tempo = (C.tempo + 1) % C.TEMPOS.length;
+        Z.Store.touch();
         self.renderCompose();
       });
       $("cStyle").addEventListener("click", function () {
         var C = Z.Compose, next = C.style === "praezise" ? "interpretativ" : "praezise";
         C.setStyle(next);
+        Z.Store.touch();
         self.toast(next === "praezise"
           ? "Präzise: jede Linie + Farbe darunter wird eine Gruppe – das Stück wächst in der Reihenfolge, in der du malst"
           : "Interpretativ: jede Farbe ist ein Takt, Linien kommen in den Takt ihrer Farbe", 4200);
@@ -100,6 +123,7 @@ var Z = window.Z || (window.Z = {});
         if (e.code === "Digit5") self.setTool("pattern");
         if (e.code === "Digit6") self.setTool("drum");
         if (e.code === "Digit7") self.setTool("circle");
+        if (e.code === "Digit8") self.setTool("erase");
         if (e.code === "KeyM") self.cycleSym();
         if (e.code === "Space" && self.mode !== "free") { e.preventDefault(); self.togglePlay(); }
       });
@@ -108,29 +132,41 @@ var Z = window.Z || (window.Z = {});
       this.renderCompose();
     },
 
-    showStart: function () { $("startPanel").classList.remove("hidden"); },
+    // start: empty sheet / template – and "Weitermachen" if there is a saved picture
+    showStart: function () {
+      var self = this;
+      $("startPanel").classList.remove("hidden");
+      $("tplResume").style.display = "none";
+      Z.Store.last(function (st) {
+        self.resumeState = st;
+        $("tplResume").style.display = st && Z.Store.strokes === 0 ? "" : "none";
+      });
+    },
 
     closePanels: function () { $("instPanel").classList.remove("open"); },
 
     setTool: function (t) {
       this.tool = t;
+      var group = (t === "straight" || t === "circle") ? "line" : t;
+      if (group === "line") this.lineKind = t;
       var tools = document.querySelectorAll("#tools button");
-      for (var i = 0; i < tools.length; i++) tools[i].classList.toggle("active", tools[i].getAttribute("data-tool") === t);
+      for (var i = 0; i < tools.length; i++) tools[i].classList.toggle("active", tools[i].getAttribute("data-tool") === group);
       this.buildSub();
+      if (Z.Coach) Z.Coach.toolTip(group);
     },
 
     buildSub: function () {
       var self = this, sub = $("sub");
       sub.innerHTML = "";
-      var t = this.tool;
+      var t = this.tool, extras = [];
+      var symExtra = function () { self.symChip(sub); };
 
       if (t === "color" || t === "fill") {
         this.paintSwatches(sub);
         if (t === "color") this.sizeDots(sub, "colorSize", [10, 15, 21]);
-        this.opacitySlider(sub);
-        sub.appendChild(el("div", "break"));
-        if (t === "fill") sub.appendChild(el("span", "hint", "Tippe in eine Fläche, die von Linien umschlossen ist"));
-        if (t === "color") {
+        if (t === "fill") { sub.appendChild(el("div", "break")); sub.appendChild(el("span", "hint", "Tippe in eine Fläche, die von Linien umschlossen ist")); }
+        extras.push(function () { self.opacitySlider(sub); });
+        if (t === "color") extras.push(function () {
           var wet = el("button", "chip" + (Z.ColorBrush.wet ? " active" : ""), "Nass mischen");
           wet.title = "Die Farbe nimmt die Farben darunter mit, wie auf einer echten Leinwand";
           wet.addEventListener("click", function () {
@@ -139,19 +175,18 @@ var Z = window.Z || (window.Z = {});
             self.buildSub();
           });
           sub.appendChild(wet);
-        }
-        var run = el("button", "chip", "Verlaufen lassen");
-        run.title = "Alle Farben fließen ein wenig ineinander";
-        run.addEventListener("click", function () {
-          Z.Audio.init();
-          Z.Layers.snapshot();
-          Z.ColorBrush.runAll();
-          Z.Audio.swell(0.7);
-          self.toast("Die Farben fließen ineinander …");
         });
-        sub.appendChild(run);
+        extras.push(function () {
+          var run = el("button", "chip", "Verlaufen lassen");
+          run.title = "Alle Farben fließen ein wenig ineinander";
+          run.addEventListener("click", function () {
+            Z.Audio.init(); Z.Layers.snapshot(); Z.ColorBrush.runAll(); Z.Audio.swell(0.7);
+            self.toast("Die Farben fließen ineinander …");
+          });
+          sub.appendChild(run);
+        });
+        extras.push(symExtra);
       } else if (t === "drum") {
-        // choose the kind of dot = the drum
         Z.Drums.KINDS.forEach(function (k) {
           var b = el("button", "dotKind" + (k.id === self.drum ? " active" : ""));
           b.title = k.label;
@@ -167,33 +202,57 @@ var Z = window.Z || (window.Z = {});
         sub.appendChild(el("div", "break"));
         this.inkSwatches(sub);
         this.sizeDots(sub, "lineSize", [4, 7, 11]);
+        extras.push(symExtra);
+      } else if (t === "erase") {
+        sub.appendChild(el("span", "hint", "Wische über Linien und Muster"));
+        this.sizeDots(sub, "eraseSize", [7, 13, 21]);
+        extras.push(symExtra);
       } else {
+        if (t === "line" || t === "straight" || t === "circle") {
+          [["line", "Frei"], ["straight", "Gerade"], ["circle", "Kreis"]].forEach(function (k) {
+            var b = el("button", "chip" + (k[0] === t ? " active" : ""), k[1]);
+            b.addEventListener("click", function () { self.setTool(k[0]); });
+            sub.appendChild(b);
+          });
+          sub.appendChild(el("div", "break"));
+          extras.push(function () {
+            var mag = el("button", "chip" + (Z.Snap.on ? " active" : ""), "Magnet");
+            mag.title = "Linien rasten an Linien-Enden und nahen Linien ein, damit keine Lücken entstehen";
+            mag.addEventListener("click", function () {
+              Z.Snap.on = !Z.Snap.on;
+              self.toast(Z.Snap.on ? "Magnet an: Linien treffen sich ohne Lücke" : "Magnet aus: freies Zeichnen");
+              self.buildSub();
+            });
+            sub.appendChild(mag);
+          });
+        }
         if (t === "pattern") {
-          var row = el("div", "patRow"), act = null;
+          var row = el("div", "patRow");
           Z.Patterns.kinds.forEach(function (k) {
             var b = el("button", "chip" + (k.id === self.pattern ? " active" : ""), k.label);
             b.addEventListener("click", function () { var sl = row.scrollLeft; self.pattern = k.id; self.buildSub(); var r2 = document.querySelector(".patRow"); if (r2) r2.scrollLeft = sl; });
             row.appendChild(b);
-            if (k.id === self.pattern) act = b;
           });
           sub.appendChild(row);
           sub.appendChild(el("div", "break"));
         }
         this.inkSwatches(sub);
         this.sizeDots(sub, "lineSize", [4, 7, 11]);
-        if (t === "line" || t === "straight" || t === "circle") {
-          sub.appendChild(el("span", "sep"));
-          var mag = el("button", "chip" + (Z.Snap.on ? " active" : ""), "Magnet");
-          mag.title = "Linien rasten an Linien-Enden und nahen Linien ein, damit keine Lücken entstehen";
-          mag.addEventListener("click", function () {
-            Z.Snap.on = !Z.Snap.on;
-            self.toast(Z.Snap.on ? "Magnet an: Linien treffen sich ohne Lücke" : "Magnet aus: freies Zeichnen");
-            self.buildSub();
-          });
-          sub.appendChild(mag);
+        extras.push(symExtra);
+      }
+
+      // rarely needed things live in a drawer
+      if (extras.length) {
+        var mb = el("button", "chip more", this.more ? "⋯ Weniger" : "⋯ Mehr");
+        mb.title = "Weitere Einstellungen";
+        mb.addEventListener("click", function () { self.more = !self.more; self.buildSub(); });
+        sub.appendChild(el("span", "sep"));
+        sub.appendChild(mb);
+        if (this.more) {
+          sub.appendChild(el("div", "break"));
+          extras.forEach(function (fn) { fn(); });
         }
       }
-      this.symChip(sub);
     },
 
     // mirror / mandala, right where you draw (also easy to find on phones)
@@ -306,6 +365,8 @@ var Z = window.Z || (window.Z = {});
       Z.Audio.init();
       var from = this.mode;
       this.mode = m;
+      if (m === "compose") Z.Coach.event("compose");
+      Z.Store.touch();
       var modes = document.querySelectorAll("#modeSwitch button");
       for (var i = 0; i < modes.length; i++) modes[i].classList.toggle("active", modes[i].getAttribute("data-mode") === m);
       var piece = m !== "free";
@@ -345,10 +406,28 @@ var Z = window.Z || (window.Z = {});
         var e = el("div", "seg empty", "Male eine Farbe …");
         bar.appendChild(e);
       }
-      secs.forEach(function (s) {
-        var d = el("div", "seg");
+      var self = this;
+      secs.forEach(function (s, i) {
+        var d = el("div", "seg" + (C.solo === i ? " solo" : "") + (C.mutedBars[i] ? " muted" : ""));
         d.style.background = Z.PALETTE[s.h].hex;
-        d.title = Z.PALETTE[s.h].name + " · 2 Takte";
+        d.title = "Takt " + (i + 1) + " · " + Z.PALETTE[s.h].name + " – antippen: nur diesen Takt hören · lange drücken: stumm";
+        var timer = null, held = false;
+        d.addEventListener("pointerdown", function (ev) {
+          ev.stopPropagation(); held = false;
+          timer = setTimeout(function () {
+            held = true;
+            var m = C.toggleMute(i);
+            Z.Haptic.buzz(20);
+            self.toast("Takt " + (i + 1) + (m ? " ist stumm" : " klingt wieder"), 1800);
+          }, 550);
+        });
+        d.addEventListener("pointerup", function () {
+          clearTimeout(timer);
+          if (held) return;
+          var on = C.toggleSolo(i);
+          self.toast(on ? "Nur Takt " + (i + 1) + " – nochmal tippen für das ganze Stück" : "Das ganze Stück", 2000);
+        });
+        d.addEventListener("pointerleave", function () { clearTimeout(timer); });
         bar.appendChild(d);
       });
       // melodies as little bars under the colours, one after the other
@@ -394,7 +473,7 @@ var Z = window.Z || (window.Z = {});
     },
 
     undo: function () {
-      if (Z.Layers.undo()) this.toast("Rückgängig");
+      if (Z.Layers.undo()) { this.toast("Rückgängig"); Z.Store.strokes++; Z.Store.touch(); }
     },
 
     newCanvas: function () {
@@ -404,6 +483,7 @@ var Z = window.Z || (window.Z = {});
       Z.FX.reset();
       if (this.mode === "free") Z.Audio.setHarmony(0);
       this.toast("Neue Leinwand · Rückgängig holt das Bild zurück");
+      Z.Store.strokes = 0;
       this.showStart();
     },
 

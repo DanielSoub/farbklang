@@ -18,6 +18,7 @@ var Z = window.Z || (window.Z = {});
   function ripple(x, y) {
     var pts = Z.Sym.points(x, y);
     for (var i = 0; i < pts.length; i++) Z.FX.ripple(pts[i].x, pts[i].y, i === 0 ? 1 : 0.5);
+    Z.Haptic.buzz(5);
   }
 
   Z.Patterns = {
@@ -199,7 +200,7 @@ var Z = window.Z || (window.Z = {});
             for (var j = -ring; j <= ring; j++)
               if (Math.max(Math.abs(i), Math.abs(j)) === ring) st.cells.push([i, j]);
       }
-      if (st.n >= st.cells.length) return;
+      if (st.n >= st.cells.length) { this.complete(4 * cs); return; }
       var ij = st.cells[st.n], x = st.cx + ij[0] * cs, y = st.cy + ij[1] * cs;
       var filled = ((ij[0] + ij[1]) % 2 + 2) % 2 === 0;
       Z.Ink.path(function (c) { c.rect(x - cs / 2, y - cs / 2, cs, cs); }, 0, filled);
@@ -211,6 +212,16 @@ var Z = window.Z || (window.Z = {});
       st.n++;
     },
 
+    // a growing pattern is complete: a shimmer of light and a soft bell
+    complete: function (r) {
+      if (!st || st.completed) return;
+      st.completed = true;
+      var col = Z.Ink.color === Z.INK ? Z.FX.color : Z.Ink.color;
+      Z.FX.shimmer(st.cx, st.cy, r, col);
+      Z.Audio.play(inst(), Z.Music.chordTone(H(), 4, 2), { vel: 0.22, dur: 1.2 });
+      Z.Haptic.buzz([10, 30, 10]);
+    },
+
     update: function (dt) {
       if (!st) return;
       st.t += dt;
@@ -219,7 +230,7 @@ var Z = window.Z || (window.Z = {});
       if (st.kind === "spirale") {
         var maxR = 170 * sf;
         var r0 = 2 + st.theta * 2.6 * sf;
-        if (r0 > maxR) return;
+        if (r0 > maxR) { this.complete(maxR); return; }
         var before = Math.floor(st.theta / (Math.PI / 3));
         st.theta += dt * (5.5 - Math.min(3.5, st.theta * 0.05)); // slows down a little as it grows
         var r = 2 + st.theta * 2.6 * sf;
@@ -238,7 +249,7 @@ var Z = window.Z || (window.Z = {});
       }
 
       if (st.kind === "ringe") {
-        if (st.n >= 20) return;
+        if (st.n >= 20) { this.complete(8 * sf + 20 * 7 * sf); return; }
         if (st.t < st.n * 0.24) return;
         var k = st.n;
         var rr = 8 * sf + k * 7 * sf;
@@ -265,12 +276,14 @@ var Z = window.Z || (window.Z = {});
       }
 
       if (st.kind === "geflecht") {
-        if (st.n >= 9 || st.t < st.n * 0.38) return;
+        if (st.n >= 9) { this.complete(110 * sf); return; }
+        if (st.t < st.n * 0.38) return;
         this.weaveBand();
         st.n++;
       }
       if (st.kind === "schnecken") {
-        if (st.n >= 34 || st.t < st.n * 0.2) return;
+        if (st.n >= 34) { this.complete(15 * sf * Math.sqrt(34) + 8); return; }
+        if (st.t < st.n * 0.2) return;
         this.snail();
       }
       if (st.kind === "schach") {
@@ -279,7 +292,7 @@ var Z = window.Z || (window.Z = {});
       }
 
       if (st.kind === "bluete") {
-        if (st.layer >= 6) return;
+        if (st.layer >= 6) { this.complete((4 + 6 * 15 + 36) * sf); return; }
         var count = 6 + st.layer * 2;
         if (st.t < 0.065) return;
         st.t = 0;

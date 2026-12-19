@@ -114,7 +114,7 @@ var Z = window.Z || (window.Z = {});
       pc.globalCompositeOperation = "destination-in";
       pc.drawImage(big, 0, 0);
 
-      pending.push({ canvas: paint, a: 0 });
+      pending.push({ canvas: paint, a: 0, cx: x, cy: y, color: Z.PALETTE[idx].hex });
       return { frac: total / (w * h), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
     },
 
@@ -124,6 +124,7 @@ var Z = window.Z || (window.Z = {});
         var p = pending[i];
         p.a = Math.min(1, p.a + dt / 0.9);
         if (p.a >= 1) {
+          if (p.cx !== undefined && dt > 0) { Z.FX.sparkle(p.cx, p.cy, p.color, 22); Z.Haptic.buzz([12, 40, 12]); }
           var c = Z.Layers.colorCtx;
           c.save();
           c.setTransform(1, 0, 0, 1, 0, 0);

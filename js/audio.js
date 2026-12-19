@@ -366,10 +366,10 @@ var Z = window.Z || (window.Z = {});
     var f = mtof(m);
     var out = route(o.pan, 1.0, 0.15);
     var lp = filter("lowpass", 500, 0.6, out);
-    lp.frequency.setValueAtTime(400, t);
-    lp.frequency.linearRampToValueAtTime(1300, t + 0.6);   // softer: less bright, blooms slowly
-    lp.frequency.setTargetAtTime(650, t + 0.7, 2.5);
-    var sum = gain(o.vel * 0.085, lp);
+    lp.frequency.setValueAtTime(320, t);
+    lp.frequency.linearRampToValueAtTime(950, t + 0.9);    // soft and dark, blooms slowly
+    lp.frequency.setTargetAtTime(520, t + 1.0, 2.5);
+    var sum = gain(o.vel * 0.05, lp);
     var ratios = [1, 1.51, 2.02, 2.74, 3.38, 4.17, 5.03];
     var amps = [1, 0.7, 0.5, 0.38, 0.28, 0.2, 0.14];
     var first = null;
@@ -377,7 +377,7 @@ var Z = window.Z || (window.Z = {});
       var g = gain(0, sum);
       var len = (11 - k * 1.1) * (1 - o.rough * 0.4);       // rings out much longer
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(amps[k], t + 0.12 + k * 0.03); // a gentle swell instead of a hit
+      g.gain.linearRampToValueAtTime(amps[k], t + 0.3 + k * 0.05);  // a gentle swell instead of a hit
       g.gain.setTargetAtTime(0, t + 0.15, len / 3);
       var x = osc("sine", f * ratios[k], g, t, t + len + 1);
       x.frequency.setValueAtTime(f * ratios[k] * 1.006, t);
@@ -388,7 +388,7 @@ var Z = window.Z || (window.Z = {});
     var wash = gain(0, filter("bandpass", 3200, 0.8, out));
     noiseSrc(wash, t, t + 4);
     wash.gain.setValueAtTime(0, t);
-    wash.gain.linearRampToValueAtTime(o.vel * 0.005, t + 0.5);
+    wash.gain.linearRampToValueAtTime(o.vel * 0.0025, t + 0.6);
     wash.gain.setTargetAtTime(0, t + 0.6, 1.4);
     voice(first);
   };
@@ -427,7 +427,7 @@ var Z = window.Z || (window.Z = {});
     klavier:   { dir: "klavier",    lp: 3600, attack: 0.005, rel: 0.6, damper: true, gain: 1.0, rev: 0.6, dly: 0.12 },
     epiano:    { dir: "epiano",     lp: 3000, attack: 0.006, rel: 0.9, damper: true, gain: 1.05, rev: 0.65, dly: 0.25, chorus: 6 },
     harfe:     { dir: "harfe",      lp: 4600, attack: 0.004, rel: 1.6, gain: 1.05, rev: 0.8, dly: 0.2 },
-    streicher: { dir: "streicher",  lp: 1750, attack: 0.42, rel: 1.7, sustain: true, gain: 1.0, rev: 1.0, dly: 0.08, chorus: 9, three: true, vib: 7 },
+    streicher: { dir: "streicher",  lp: 2600, attack: 0.32, rel: 1.5, sustain: true, gain: 1.05, rev: 0.95, dly: 0.06, chorus: 6, three: true, vib: 5 },
     floete:    { dir: "floete",     lp: 4200, attack: 0.07, rel: 0.45, sustain: true, gain: 0.85, rev: 0.8, dly: 0.3 },
     kalimba:   { dir: "kalimba",    lp: 5200, attack: 0.003, rel: 1.0, gain: 1.15, rev: 0.6, dly: 0.3 },
     glocken:   { dir: "celesta",    lp: 6000, attack: 0.004, rel: 1.6, gain: 0.95, rev: 0.9, dly: 0.35 },
@@ -481,7 +481,7 @@ var Z = window.Z || (window.Z = {});
     env.gain.setValueAtTime(0, t);
     env.gain.linearRampToValueAtTime(lvl, t + cfg.attack);
     if (cfg.sustain) {
-      var hold = o.dur || (0.5 + (1 - r) * 1.0);
+      var hold = Math.min(o.dur || (0.5 + (1 - r) * 1.0), Math.max(0.3, len - cfg.attack - 0.7));
       env.gain.setTargetAtTime(0, t + cfg.attack + hold, cfg.rel / 3);
       stop = Math.min(stop, t + cfg.attack + hold + cfg.rel * 2);
     } else if (cfg.damper && o.dur) {
@@ -782,6 +782,13 @@ var Z = window.Z || (window.Z = {});
       g.gain.setValueAtTime(0, t);
       g.gain.linearRampToValueAtTime((vel || 0.5) * 0.12, t + 0.6);
       g.gain.linearRampToValueAtTime(0, t + 2.2);
+    },
+
+    // everything you hear, as a stream (for recording)
+    recordStream: function () {
+      if (!ac || !ac.createMediaStreamDestination) return null;
+      if (!fx.rec) { fx.rec = ac.createMediaStreamDestination(); master.connect(fx.rec); }
+      return fx.rec.stream;
     },
 
     // for checking: how many notes are sounding, state of the sound engine
