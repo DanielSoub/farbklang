@@ -203,6 +203,16 @@ var Z = window.Z || (window.Z = {});
       while (m - tr._last > 12 && m - 12 >= 50) m -= 12;
       while (tr._last - m > 12 && m + 12 <= 90) m += 12;
     }
+    if (tr.second && used.length) {                                     // a second voice sounds well with the first:
+      var ref = used[0], scale = Z.Music.scaleNotes(Z.PALETTE[h].scale, 48, 96), bestC = null, bestD = 99;
+      for (var sc = 0; sc < scale.length; sc++) {                       // nearest scale note a third, fifth,
+        var cand = scale[sc], iv0 = Math.abs(cand - ref) % 12;           // sixth or octave away from it
+        if (cand === ref || [0, 3, 4, 7, 8, 9].indexOf(iv0) < 0) continue;
+        var dd = Math.abs(cand - m);
+        if (dd < bestD) { bestD = dd; bestC = cand; }
+      }
+      if (bestC !== null && bestD <= 6) m = bestC;
+    }
     if (clashes(m, used)) {                                             // never rub against another voice
       var alt = nearest(ct, m, function (c) { return clashes(c, used) || Math.abs(c - m) > 5; }); // nearest chord tone that fits
       if (alt === null) return null;
@@ -231,7 +241,7 @@ var Z = window.Z || (window.Z = {});
   function groove(tr) {
     if (tr.grooved || tr.voice2 || tr.kind === "gerade") return;
     tr.grooved = true;
-    var style = grooveStyle(tr), evs = tr.events, used = {};
+    var style = tr.second ? "accent" : grooveStyle(tr), evs = tr.events, used = {};
     evs.forEach(function (e) { used[e.s] = (used[e.s] || 0) + 1; });
     function move(e, to) { used[e.s]--; e.s = to; used[to] = (used[to] || 0) + 1; }
     evs.forEach(function (e, i) {
@@ -498,9 +508,9 @@ var Z = window.Z || (window.Z = {});
         if (si < 0) { var r0 = this.placeSeq(part); if (!first) first = r0; continue; }
         var sf = { i: si };
         var label = Z.PALETTE[sg.c].name + " (Takt " + (si + 1) + ")";
-        if (ownIn(si) >= 2) { // the bar already has two melodies: it gets a second voice or a variation
-          var mode = this.enrich(part, si, true);
-          where.push((mode === "zweite" ? "2. Stimme in " : "Variation in ") + label);
+        if (ownIn(si) >= 1) { // the bar already has a melody: share the bar, or join as a second voice
+          var mode = this.addUnit(part, si);
+          where.push((mode === "zweite" ? "2. Stimme in " : "") + label);
           if (!first) first = { bar: si + 1, sec: STEPS * this.stepDur() };
           continue;
         }
@@ -540,8 +550,8 @@ var Z = window.Z || (window.Z = {});
           var target = -1;
           for (var k = sections.length - 1; k >= 0; k--) if (sections[k].h === h) { target = k; break; }
           if (target < 0) { target = varyNext % Math.max(1, sections.length); varyNext++; }
-          var mode = this.enrich(part, target, true);
-          where.push((mode === "zweite" ? "2. Stimme in Takt " : "Variation in Takt ") + (target + 1));
+          var mode = this.addUnit(part, target);
+          where.push((mode === "zweite" ? "2. Stimme in Takt " : "Takt ") + (target + 1));
           if (!first) first = { bar: target + 1, sec: STEPS * this.stepDur() };
           lastH = h;
           continue;
@@ -570,11 +580,12 @@ var Z = window.Z || (window.Z = {});
       if (pick < 0) {
         var sec = varyNext % n;
         varyNext++;
-        this.enrich(part, sec, false);
+        this.addUnit(part, sec);
         this.changed();
-        return { bar: sec + 1, sec: STEPS * this.stepDur(), where: ["Variation (Takt " + (sec + 1) + ")"] };
+        return { bar: sec + 1, sec: STEPS * this.stepDur(), where: ["Takt " + (sec + 1)] };
       }
       cursor = (pick + 1) * STEPS;
+      if (ownIn(pick)) { this.addUnit(part, pick); this.changed(); return { bar: pick + 1, sec: STEPS * this.stepDur() }; }
       this.put(part, pick * STEPS, 0);
       this.changed();
       return { bar: pick + 1, bars: part.len / 16, sec: part.len * this.stepDur() };
@@ -605,7 +616,44 @@ var Z = window.Z || (window.Z = {});
       this.changed();
     },
 
-    // the piece is full: add a harmonic second voice (same colour, once per section),
+    // a drawn shape + its instrument is a unit that is never mixed into other melodies.
+    // Bar already has a melody: if that only fills the first half and the new one fits in the rest,
+    // they share the bar one after the other; otherwise the new unit plays along as a second voice,
+    // fitted to the first voice's rhythm (and, while playing, to its harmony). At most 4 per bar.
+    addUnit: function (part, sec) {
+      var start = sec * STEPS;
+      var here = tracks.filter(function (t) { return !t.voice2 && Math.floor(t.start / STEPS) === sec; });
+      var main = here.filter(function (t) { return !t.second; })[0];
+      if (!main) { this.put(part, start, 0); return "neu"; }
+      var mainEnd = 0;
+      main.events.forEach(function (e) { mainEnd = Math.max(mainEnd, e.s + e.d); });
+      var partLen = trackLen(part), free = STEPS - Math.ceil(mainEnd / 4) * 4;
+      if (main.start === start && mainEnd <= STEPS / 2 && partLen <= free && here.length === 1) {
+        this.put(part, start + STEPS - free, 0);       // shares the bar: second half
+        return "teil";
+      }
+      // second voice: its notes snap to the first voice's rhythm (if one is near)
+      var onsets = main.events.map(function (e) { return e.s + main.start - start; }).filter(function (o) { return o >= 0; });
+      var taken = {};
+      part.events = part.events.map(function (e) {
+        var c = copyEv(e), best = null, bd = 3;
+        onsets.forEach(function (o) { var d = Math.abs(o - c.s); if (d < bd) { bd = d; best = o; } });
+        if (best !== null) c.s = best;
+        return c;
+      }).filter(function (e) { if (taken[e.s]) return false; taken[e.s] = true; return true; });
+      part.second = true;
+      part.follows = main.id;
+      part.events.forEach(function (e) { e.v = e.v * 0.85; });
+      // at most 4 units in a bar: the oldest second voice makes room (the first melody always stays)
+      if (here.length >= 4) {
+        var old = here.filter(function (t) { return t.second; })[0];
+        if (old) tracks.splice(tracks.indexOf(old), 1);
+      }
+      this.put(part, start, 1);
+      return "zweite";
+    },
+
+    // (old) the piece is full: add a harmonic second voice (same colour, once per section),
     // otherwise vary the melody that plays there with the new notes. Returns "zweite" / "variation" / "neu".
     enrich: function (part, sec, sameColour) {
       var here = tracksIn(sec);
@@ -915,7 +963,8 @@ var Z = window.Z || (window.Z = {});
         // 2 = mirrored (inversion), 3 = calmer (only the notes on the beat, held longer)
         var vari = src.sec === sec ? 0 : ((sec - src.sec - 1) % 3 + 3) % 3 + 1;
         // main melodies first, second voices after them
-        var order = tracks.filter(function (t) { return !t.voice2; }).concat(tracks.filter(function (t) { return t.voice2; }));
+        var order = tracks.filter(function (t) { return !t.voice2 && !t.second; })
+          .concat(tracks.filter(function (t) { return t.second; }), tracks.filter(function (t) { return t.voice2; }));
         for (var i = 0; i < order.length; i++) {
           var tr = order[i];
           var rel = sAbs - tr.start;
